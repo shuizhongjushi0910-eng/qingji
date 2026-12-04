@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#282A2E"/>
+      <stop offset="100%" stop-color="#111215"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="20" y1="14" x2="36" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#F2ECE0"/>
+    </linearGradient>
+    <linearGradient id="curl" x1="33" y1="36" x2="45" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9A9CA2"/>
+      <stop offset="100%" stop-color="#6B6D73"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="14.5" stroke="#FFFFFF" stroke-opacity="0.08"/>
+  <!-- Slanted warm-ivory paper sheet with curled bottom-right corner -->
+  <path
+    d="M25.5 16 H45.5 C48.8 16 50.6 18.8 49.4 21.8 L43.4 36.2 L34.2 36.2 C32.3 36.2 30.8 37.4 30.1 39.2 L26.8 48 H17.2 C13.9 48 12.1 45.2 13.3 42.2 L21.7 19.6 C22.4 17.5 23.8 16 25.5 16 Z"
+    fill="url(#paper)"
+  />
+  <!-- Curled corner back flap -->
+  <path
+    d="M26.8 48 C30.4 48 34.4 46.2 39.2 42.8 C42.8 40.3 45.8 37.8 47.4 36.2 H35.4 C33.2 36.2 31.8 37.3 31.0 39.3 L26.8 48 Z"
+    fill="url(#curl)"
+  />
+</svg>

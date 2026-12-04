@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>轻记 — 支付之后，轻轻一记</title>
+  <meta name="description" content="轻记是一款极简自动记账 Android 应用：支付识别、滑动归类、收支统计。" />
+  <meta property="og:title" content="轻记 — 支付之后，轻轻一记" />
+  <meta property="og:description" content="支付识别 · 滑动归类 · 收支统计" />
+  <meta property="og:image" content="https://shuizhongjushi0910-eng.github.io/qingji/assets/poster.png" />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#f8f9fa" />
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="ambient-light" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#" aria-label="轻记首页">
+        <img class="brand-icon" src="./assets/favicon.svg" alt="" width="30" height="30" />
+        <span>轻记</span>
+      </a>
+      <nav class="header-nav" aria-label="主导航">
+        <a class="nav-link" href="#video">介绍视频</a>
+        <a class="nav-download js-download-link" href="./downloads/qingji-0.28.32.apk" download="轻记-0.28.32.apk">下载</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-label="产品简介与下载">
+      <div class="container hero-grid">
+        <div class="hero-content">
+          <div class="version-pill">
+            <span class="version-dot" aria-hidden="true"></span>
+            <span id="version-badge">Android · v0.28.32</span>
+          </div>
+
+          <h1 class="hero-title">支付之后<br />轻轻一记</h1>
+          <p class="hero-tagline">支付识别 · 滑动归类 · 收支统计</p>
+          <p class="hero-desc">付款后自动浮现记账卡片，轻滑归类，即刻入账。</p>
+
+          <div class="hero-actions">
+            <a
+              id="download-btn"
+              class="btn btn-primary js-download-link"
+              href="./downloads/qingji-0.28.32.apk"
+              download="轻记-0.28.32.apk"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M5 20h14" />
+              </svg>
+              <span>下载安装包</span>
+            </a>
+
+            <a class="btn btn-ghost" href="#video">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="8 5 19 12 8 19 8 5" />
+              </svg>
+              <span>观看视频</span>
+            </a>
+          </div>
+
+          <p class="hero-meta" id="download-meta">v0.28.32 · 44.5 MB · Android APK</p>
+        </div>
+
+        <div class="hero-visual">
+          <div class="card-stage">
+            <div class="glass-card-shell" id="tilt-card">
+              <div class="glass-card" aria-label="轻记浮窗记账交互演示">
+                <div class="glass-top">
+                  <div class="glass-amount"><span class="glass-currency">¥</span>35.00</div>
+                  <span class="glass-remark">备注</span>
+                </div>
+
+                <div class="glass-categories" role="listbox" aria-label="账单分类演示">
+                  <button type="button" class="cat-row" data-cat="购物" role="option" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M6 8h12l-1 12H7L6 8Z" />
+                      <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+                    </svg>
+                    <span>购物</span>
+                  </button>
+
+                  <button type="button" class="cat-row is-active" data-cat="餐饮" role="option" aria-selected="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M5 10h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5v-4Z" />
+                      <path d="M16 11h2a2 2 0 0 1 0 4h-2" />
+                      <path d="M4 21h13" />
+                      <path d="M8 6v1.5" />
+                      <path d="M11 5v2" />
+                      <path d="M14 6v1.5" />
+                    </svg>
+                    <span>餐饮</span>
+                  </button>
+
+                  <button type="button" class="cat-row" data-cat="交通" role="option" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="5" y="4" width="14" height="13" rx="3" />
+                      <path d="M5 11h14" />
+                      <path d="M8.5 14.5h.01" />
+                      <path d="M15.5 14.5h.01" />
+                      <path d="m8 20 1.5-3" />
+                      <path d="m16 20-1.5-3" />
+                    </svg>
+                    <span>交通</span>
+                  </button>
+                </div>
+
+                <div class="card-toast" id="card-toast" aria-live="polite">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span id="card-toast-text">已记入餐饮</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="video-section" id="video" aria-label="B站介绍视频">
+      <div class="container">
+        <div class="video-wrap">
+          <div class="section-bar">
+            <h2 class="section-title">介绍视频</h2>
+            <a
+              id="bili-external-link"
+              class="bili-external"
+              href="https://www.bilibili.com/video/BV1Wpak6gEKF/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>在 B站 打开</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7" />
+                <path d="M8 7h9v9" />
+              </svg>
+            </a>
+          </div>
+
+          <div class="video-frame" id="video-frame">
+            <iframe
+              id="bili-player"
+              src="https://player.bilibili.com/player.html?isOutside=true&bvid=BV1Wpak6gEKF&p=1&high_quality=1&danmaku=0&autoplay=0"
+              title="轻记——把记账，变轻。"
+              scrolling="no"
+              frameborder="0"
+              allowfullscreen="true"
+              loading="lazy"
+            ></iframe>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>轻记 · 支付之后，轻轻一记</span>
+      <div class="footer-right">
+        <span id="footer-version">v0.28.32</span>
+        <a id="github-link" class="footer-link" href="#" target="_blank" rel="noopener noreferrer" hidden>GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="wechat-guide" id="wechat-guide" hidden>
+    <div class="wechat-guide-card">
+      <p>请点击右上角 <strong>···</strong>，选择「在浏览器打开」以下载 Android 安装包。</p>
+      <button type="button" class="wechat-guide-close" id="wechat-guide-close">知道了</button>
+    </div>
+  </div>
+
+  <script>
+    // ====== 轻记页面配置（只需改这里） ======
+    const SITE_CONFIG = {
+      version: "0.28.32",
+      apkSize: "44.5 MB",
+      downloadUrl: "./downloads/qingji-0.28.32.apk",
+      downloadFilename: "轻记-0.28.32.apk",
+      bilibiliVideo: "BV1Wpak6gEKF",
+      githubUrl: "https://github.com/shuizhongjushi0910-eng/qingji"
+    };
+
+    (function initPage() {
+      // 1. 同步版本与下载链接
+      const versionLabel = `v${SITE_CONFIG.version}`;
+      document.getElementById("version-badge").textContent = `Android · ${versionLabel}`;
+      document.getElementById("download-meta").textContent = `${versionLabel} · ${SITE_CONFIG.apkSize} · Android APK`;
+      document.getElementById("footer-version").textContent = versionLabel;
+
+      const downloadLinks = document.querySelectorAll(".js-download-link");
+      downloadLinks.forEach((el) => {
+        el.setAttribute("href", SITE_CONFIG.downloadUrl);
+        el.setAttribute("download", SITE_CONFIG.downloadFilename);
+      });
+
+      if (SITE_CONFIG.githubUrl) {
+        const ghLink = document.getElementById("github-link");
+        ghLink.href = SITE_CONFIG.githubUrl;
+        ghLink.hidden = false;
+      }
+
+      // 2. 同步 B站视频链接与内嵌播放器
+      function extractBvid(input) {
+        if (!input) return "";
+        const match = String(input).match(/BV[0-9A-Za-z]{10}/i);
+        return match ? match[0] : "";
+      }
+
+      const bvid = extractBvid(SITE_CONFIG.bilibiliVideo);
+      if (bvid) {
+        const player = document.getElementById("bili-player");
+        const targetSrc = `https://player.bilibili.com/player.html?isOutside=true&bvid=${encodeURIComponent(bvid)}&p=1&high_quality=1&danmaku=0&autoplay=0`;
+        if (player && player.src !== targetSrc) {
+          player.src = targetSrc;
+        }
+        const extLink = document.getElementById("bili-external-link");
+        extLink.href = `https://www.bilibili.com/video/${encodeURIComponent(bvid)}/`;
+        extLink.hidden = false;
+      }
+
+      // 3. 浮窗卡片轻交互（点击切换分类并触发“已记入”轻提示）
+      const rows = document.querySelectorAll(".cat-row");
+      const toast = document.getElementById("card-toast");
+      const toastText = document.getElementById("card-toast-text");
+      let toastTimer = null;
+
+      rows.forEach((row) => {
+        row.addEventListener("click", () => {
+          rows.forEach((r) => {
+            r.classList.remove("is-active");
+            r.setAttribute("aria-selected", "false");
+          });
+          row.classList.add("is-active");
+          row.setAttribute("aria-selected", "true");
+
+          const cat = row.getAttribute("data-cat") || "餐饮";
+          toastText.textContent = `已记入${cat}`;
+          toast.classList.add("is-visible");
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => {
+            toast.classList.remove("is-visible");
+          }, 1300);
+        });
+      });
+
+      // 轻微桌面悬浮倾角（尊重减少动效偏好）
+      const tiltCard = document.getElementById("tilt-card");
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (tiltCard && !reduceMotion && window.matchMedia("(hover: hover)").matches) {
+        tiltCard.addEventListener("mousemove", (e) => {
+          const rect = tiltCard.getBoundingClientRect();
+          const x = (e.clientX - rect.left) / rect.width - 0.5;
+          const y = (e.clientY - rect.top) / rect.height - 0.5;
+          tiltCard.style.transform = `rotateY(${(x * 5).toFixed(2)}deg) rotateX(${(-y * 5).toFixed(2)}deg)`;
+        });
+        tiltCard.addEventListener("mouseleave", () => {
+          tiltCard.style.transform = "";
+        });
+      }
+
+      // 4. 微信内置浏览器下载提示（普通浏览器完全不可见）
+      const isWeChat = /MicroMessenger/i.test(navigator.userAgent);
+      const guide = document.getElementById("wechat-guide");
+      const guideClose = document.getElementById("wechat-guide-close");
+
+      if (isWeChat && guide) {
+        downloadLinks.forEach((el) => {
+          el.addEventListener("click", (e) => {
+            e.preventDefault();
+            guide.hidden = false;
+          });
+        });
+        guideClose.addEventListener("click", () => {
+          guide.hidden = true;
+        });
+        guide.addEventListener("click", (e) => {
+          if (e.target === guide) guide.hidden = true;
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
