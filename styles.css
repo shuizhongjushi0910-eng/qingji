@@ -437,6 +437,104 @@ a {
   transform: translate(-50%, 0);
 }
 
+/* iOS Install Section */
+.ios-section {
+  padding: 12px 0 44px;
+  scroll-margin-top: 84px;
+}
+
+.ios-card {
+  max-width: 820px;
+  margin: 0 auto;
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  padding: 28px;
+  box-shadow: 0 20px 50px -24px rgba(17, 19, 24, 0.12);
+}
+
+.ios-badge {
+  display: inline-block;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #426ce0;
+  background: rgba(66, 108, 224, 0.1);
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+  margin-bottom: 10px;
+}
+
+.ios-sub {
+  margin: 8px 0 0;
+  font-size: 0.92rem;
+  color: var(--ink-secondary);
+}
+
+.ios-options {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ios-option {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hairline);
+  background: rgba(248, 249, 250, 0.86);
+  transition: transform 0.2s var(--ease), border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+
+.ios-option:hover {
+  transform: translateY(-2px);
+  border-color: rgba(20, 21, 24, 0.22);
+  box-shadow: 0 10px 24px -14px rgba(17, 19, 24, 0.18);
+}
+
+.ios-option.is-featured {
+  background: linear-gradient(155deg, #1b1d22 0%, #0d0e11 100%);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.ios-opt-title {
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+
+.ios-opt-desc {
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+  flex: 1;
+}
+
+.ios-option.is-featured .ios-opt-desc {
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.ios-opt-cta {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+  margin-top: 4px;
+}
+
+.ios-option.is-featured .ios-opt-cta {
+  color: var(--accent-mint);
+}
+
+@media (max-width: 860px) {
+  .ios-options {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Video Section */
 .video-section {
   padding: 56px 0 88px;

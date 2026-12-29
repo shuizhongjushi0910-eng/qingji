@@ -1,0 +1,48 @@
+name: LightLedger
+options:
+  bundleIdPrefix: com.lightledger
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "16.0"
+settings:
+  base:
+    MARKETING_VERSION: "0.28.56"
+    CURRENT_PROJECT_VERSION: 115
+    SWIFT_VERSION: "5.9"
+targets:
+  LightLedger:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: 轻记
+        CFBundleShortVersionString: "0.28.56"
+        CFBundleVersion: "115"
+        UILaunchScreen: {}
+        UIApplicationSupportsIndirectInputEvents: true
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Editor
+            CFBundleURLName: com.lightledger.ios
+            CFBundleURLSchemes:
+              - lightledger
+    settings:
+      base:
+        PRODUCT_NAME: LightLedger
+        PRODUCT_MODULE_NAME: LightLedger
+        PRODUCT_BUNDLE_IDENTIFIER: com.lightledger.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+  LightLedgerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: LightLedger
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lightledger.ios.tests

@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="轻记" />
+  <meta name="theme-color" content="#0a0b0d" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+  <link rel="icon" type="image/png" href="./icon-180.png" />
+  <title>轻记 · iOS 黑曜石计划预算版</title>
+  <style>
+    :root {
+      --bg: #f2f6f4;
+      --surface: rgba(255,255,255,.94);
+      --ink: #131b17;
+      --muted: #66736c;
+      --line: rgba(19, 44, 34, .09);
+      --green: #198754;
+      --blue: #426ce0;
+      --red: #d9382e;
+      --safe-top: env(safe-area-inset-top, 16px);
+      --safe-bottom: env(safe-area-inset-bottom, 16px);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+      background: linear-gradient(180deg, #e8f2ed 0%, #f2f6f4 45%, #f4f7f5 100%);
+      color: var(--ink); min-height: 100dvh; display: flex; flex-direction: column;
+    }
+    header {
+      padding: calc(var(--safe-top) + 12px) 18px 12px; background: rgba(242,246,244,.86);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 20;
+    }
+    header h1 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
+    .pill-btn {
+      border: none; border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600;
+      background: linear-gradient(145deg, #1b1d21, #07080a); color: #fff; cursor: pointer;
+      box-shadow: 0 6px 16px rgba(8, 10, 14, .22); border: 1px solid rgba(255,255,255,.16);
+    }
+    .pill-ghost {
+      border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600;
+      background: #fff; color: var(--ink); cursor: pointer;
+    }
+    main { flex: 1; padding: 14px 16px calc(90px + var(--safe-bottom)); max-width: 520px; width: 100%; margin: 0 auto; }
+    .obsidian-card {
+      background: linear-gradient(155deg, #151619 0%, #090a0c 55%, #030304 100%);
+      color: #f6f8fb; border-radius: 26px; padding: 18px 18px 16px; position: relative; overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, .14); margin-bottom: 12px;
+      box-shadow: 0 16px 36px rgba(6, 8, 12, .26), inset 0 1px 0 rgba(255,255,255,.18);
+    }
+    .obsidian-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .obsidian-label { font-size: 12px; color: rgba(210,218,228,.72); }
+    .obsidian-pill {
+      border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.10); color: #fff;
+      border-radius: 999px; padding: 4px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    }
+    .obsidian-amount { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.03em; margin: 8px 0 12px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .kpi-tile {
+      background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.10);
+      border-radius: 14px; padding: 9px 10px; cursor: pointer;
+    }
+    .kpi-cap { font-size: 10.5px; color: rgba(200,212,210,.72); }
+    .kpi-val { font-size: 13.5px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .limit-strip {
+      margin-top: 10px; padding: 9px 12px; border-radius: 14px; cursor: pointer;
+      background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.10);
+    }
+    .limit-strip.over { background: rgba(232,68,58,.20); border-color: rgba(255,134,124,.45); }
+    .bar-track { height: 5px; border-radius: 99px; background: rgba(255,255,255,.16); margin-top: 6px; overflow: hidden; }
+    .bar-track.light { background: rgba(19, 44, 34, .08); }
+    .bar-fill { height: 100%; border-radius: 99px; transition: width .25s ease; }
+
+    .card {
+      background: var(--surface); border-radius: 22px; padding: 15px 16px; margin-bottom: 11px;
+      border: 1px solid rgba(255,255,255,.85); box-shadow: 0 8px 22px rgba(14, 42, 30, .05);
+    }
+    .plan-item {
+      padding: 10px 11px; border-radius: 15px; background: #f6faf8; margin-top: 8px; cursor: pointer;
+    }
+    .plan-item.over { background: #feeae8; }
+    .plan-tag {
+      display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px;
+      background: #ecf1fe; color: var(--blue); margin-left: 5px; vertical-align: middle;
+    }
+    .over-tag {
+      display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px;
+      background: #feeae8; color: var(--red); border: 1px solid rgba(217,56,46,.32); margin-left: 5px; vertical-align: middle;
+    }
+    .rec-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(19,44,34,.06); }
+    .rec-row:last-child { border-bottom: none; }
+    .rec-row.over { background: rgba(254, 234, 232, .55); margin: 0 -8px; padding: 10px 8px; border-radius: 14px; }
+    .rec-ico { width: 42px; height: 42px; border-radius: 14px; background: #edf4f0; display: grid; place-items: center; font-size: 21px; flex-shrink: 0; }
+    .rec-meta { flex: 1; min-width: 0; }
+    .rec-title { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rec-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .rec-amt { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 15px; }
+    .rec-amt.income { color: var(--green); }
+    .rec-amt.over { color: var(--red); }
+
+    nav.tabs {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+      background: rgba(255,255,255,.92); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr);
+      padding: 8px 8px calc(8px + var(--safe-bottom));
+    }
+    nav.tabs button {
+      border: none; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 11px; color: var(--muted); cursor: pointer; padding: 4px 0;
+    }
+    nav.tabs button.active { color: var(--ink); font-weight: 700; }
+    nav.tabs button span.ico { font-size: 19px; }
+
+    /* Pure-Black Smoked Obsidian Floating Card Overlay */
+    .overlay-backdrop {
+      position: fixed; inset: 0; z-index: 100; background: rgba(4, 6, 10, .48);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      display: none; align-items: flex-start; justify-content: center;
+      padding: calc(var(--safe-top) + 34px) 12px 16px; overflow-y: auto;
+    }
+    .overlay-backdrop.show { display: flex; }
+    .aurora-card {
+      width: 100%; max-width: 390px; border-radius: 28px; padding: 18px 18px 14px;
+      background: linear-gradient(155deg, #141518 0%, #070709 55%, #020203 100%);
+      border: 1.25px solid rgba(255, 255, 255, .28); color: #f8f9fb; position: relative; overflow: hidden;
+      box-shadow: 0 26px 56px rgba(0, 0, 0, .54), inset 0 1px 0 rgba(255, 255, 255, .22);
+      animation: cardIn .32s cubic-bezier(.16, 1, .28, 1);
+    }
+    .aurora-card.over { border-color: rgba(255, 126, 116, .68); }
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(-16px) scale(.93); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .aurora-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .aurora-amt { font-size: 36px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.03em; color: #fff; }
+    .aurora-card.income .aurora-amt { color: #7aebba; }
+    .aurora-card.over .aurora-amt { color: #ff766c; }
+    .aurora-note {
+      background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.26); color: #f2f4f8;
+      border-radius: 999px; padding: 6px 12px; font-size: 12.5px; max-width: 150px; outline: none;
+    }
+    .sub-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .sub-pill {
+      border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 600; cursor: pointer;
+      border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.09); color: #dbe2ee;
+    }
+    .sub-pill.plan-on { background: rgba(66,108,224,.32); border-color: rgba(154,186,255,.65); color: #dce7ff; }
+    .sub-pill.ok { background: rgba(62,196,134,.20); border-color: rgba(122,235,178,.5); color: #c4f7de; cursor: default; }
+    .sub-pill.danger { background: rgba(235,68,58,.28); border-color: rgba(255,134,124,.6); color: #ffc2bc; cursor: default; }
+    .prism-line { height: 1px; margin: 12px 0 8px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.32), transparent); }
+    .cat-list { max-height: 196px; overflow-y: auto; scrollbar-width: none; }
+    .cat-list::-webkit-scrollbar { display: none; }
+    .cat-row { height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 6px; cursor: pointer; transition: transform .18s, opacity .18s; }
+    .cat-row:not(.active) { opacity: .45; transform: scale(.94); }
+    .cat-emoji { width: 42px; height: 42px; display: grid; place-items: center; font-size: 25px; }
+    .cat-name { font-size: 16px; color: #8c95a2; flex: 1; font-weight: 500; }
+    .cat-row.active .cat-name { font-size: 22px; color: #fff; font-weight: 700; }
+    .cat-chevron { color: #fff; font-size: 15px; font-weight: 700; opacity: 0; }
+    .cat-row.active .cat-chevron { opacity: .85; }
+    .aurora-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+    .dots { display: flex; gap: 5px; align-items: center; }
+    .dot { width: 5px; height: 4.5px; border-radius: 99px; background: rgba(255,255,255,.24); }
+    .dot.active { width: 18px; background: #fff; }
+    .foot-hint { font-size: 11px; color: rgba(255,255,255,.48); }
+
+    /* Modal Sheet for Plans / Manual / Daily Limit */
+    .sheet-modal {
+      position: fixed; inset: 0; z-index: 120; background: rgba(8,12,18,.42);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      display: none; align-items: flex-end; justify-content: center; padding: 12px;
+    }
+    .sheet-modal.show { display: flex; }
+    .sheet-box {
+      width: 100%; max-width: 460px; max-height: 84dvh; overflow-y: auto;
+      background: #f9fbfa; border-radius: 28px; padding: 18px 18px calc(18px + var(--safe-bottom));
+      box-shadow: 0 20px 50px rgba(0,0,0,.28);
+    }
+    .field-input {
+      width: 100%; border-radius: 14px; border: 1px solid var(--line); background: #fff;
+      padding: 11px 13px; font-size: 15px; font-family: inherit; outline: none; margin-top: 5px;
+    }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; }
+    .cal-cell {
+      border-radius: 12px; padding: 7px 2px; font-size: 13px; cursor: pointer; background: #f6faf8;
+      min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .cal-cell.over { background: #feeae8; color: var(--red); border: 1px solid rgba(217,56,46,.38); font-weight: 700; }
+    .cal-cell.selected { background: #0b0c0e; color: #fff; border-color: transparent; }
+    .cal-amt { font-size: 9.5px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .cal-cell.over .cal-amt { color: var(--red); }
+    .cal-cell.selected .cal-amt { color: #d8e2ee; }
+    .seg { display: inline-flex; background: #e8efeb; padding: 3px; border-radius: 12px; margin-bottom: 12px; }
+    .seg button { border: none; background: transparent; padding: 6px 14px; border-radius: 9px; font-size: 13px; color: var(--muted); cursor: pointer; }
+    .seg button.active { background: #fff; color: var(--ink); font-weight: 700; box-shadow: 0 2px 6px rgba(0,0,0,.06); }
+    textarea { width: 100%; border-radius: 14px; border: 1px solid var(--line); padding: 10px 12px; font-family: inherit; font-size: 14px; resize: vertical; }
+    .badge-ok { display: inline-block; background: #dcfce7; color: #166534; font-size: 12px; padding: 4px 10px; border-radius: 999px; font-weight: 600; }
+    .badge-err { display: inline-block; background: #fee2e2; color: #991b1b; font-size: 12px; padding: 4px 10px; border-radius: 999px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>轻记</h1>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button class="pill-ghost" id="btnOpenPlans">📌 专项计划</button>
+      <button class="pill-btn" id="btnManualAdd">＋ 记一笔</button>
+    </div>
+  </header>
+
+  <main id="appMain"></main>
+
+  <nav class="tabs">
+    <button class="active" data-tab="records"><span class="ico">📋</span>明细</button>
+    <button data-tab="calendar"><span class="ico">📅</span>日历</button>
+    <button data-tab="stats"><span class="ico">📊</span>统计</button>
+    <button data-tab="shortcuts"><span class="ico">⚙️</span>设置</button>
+  </nav>
+
+  <div class="overlay-backdrop" id="auroraOverlay">
+    <div class="aurora-card" id="auroraCard"></div>
+  </div>
+  <div class="sheet-modal" id="sheetModal">
+    <div class="sheet-box" id="sheetBox"></div>
+  </div>
+
+  <script type="module">
+    import { parsePaymentText, guessCategoryId } from './parser.js';
+    import { PLAN_PRESETS, matchPlan, computeDayLimitStatus } from './plans.js';
+
+    const STORAGE_KEY = 'lightledger_ios_records_v1';
+    const PLANS_KEY = 'lightledger_ios_plans_v1';
+    const LIMIT_KEY = 'lightledger_ios_daily_limit_v1';
+    const CATEGORIES = [
+      { id: 'exp_food', name: '餐饮', icon: '☕', entryType: 'expense' },
+      { id: 'exp_shop', name: '购物', icon: '🛍️', entryType: 'expense' },
+      { id: 'exp_trans', name: '交通', icon: '🚕', entryType: 'expense' },
+      { id: 'exp_fun', name: '娱乐', icon: '🎬', entryType: 'expense' },
+      { id: 'exp_home', name: '居住', icon: '🏠', entryType: 'expense' },
+      { id: 'exp_med', name: '医疗', icon: '💊', entryType: 'expense' },
+      { id: 'exp_study', name: '学习', icon: '📚', entryType: 'expense' },
+      { id: 'exp_gift', name: '人情', icon: '🧧', entryType: 'expense' },
+      { id: 'exp_other', name: '其他', icon: '✨', entryType: 'expense' },
+      { id: 'inc_receive', name: '收款', icon: '↙', entryType: 'income' },
+      { id: 'inc_salary', name: '工资', icon: '💼', entryType: 'income' },
+      { id: 'inc_packet', name: '红包', icon: '🧧', entryType: 'income' },
+      { id: 'inc_refund', name: '退款', icon: '↩️', entryType: 'income' },
+      { id: 'inc_invest', name: '收益', icon: '📈', entryType: 'income' }
+    ];
+
+    let records = loadJson(STORAGE_KEY, []);
+    let plans = loadJson(PLANS_KEY, []);
+    let dailyLimit = Number(localStorage.getItem(LIMIT_KEY) || '0') || 0;
+    let currentTab = 'records';
+    let selectedDay = localDateStr(new Date());
+    let statsType = 'expense';
+    let expandedCatId = null;
+    let activeCardState = null;
+
+    function loadJson(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key) || 'null') || fallback; } catch { return fallback; }
+    }
+    function saveAll() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      localStorage.setItem(PLANS_KEY, JSON.stringify(plans));
+      localStorage.setItem(LIMIT_KEY, String(dailyLimit));
+    }
+    function localDateStr(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function currentMonthPrefix() { return localDateStr(new Date()).slice(0, 7); }
+    function catById(id) { return CATEGORIES.find((c) => c.id === id) || CATEGORIES[8]; }
+    function planById(id) { return plans.find((p) => p.id === id) || null; }
+    function monthPlanSpent(planId) {
+      const ym = currentMonthPrefix();
+      return records.filter((r) => r.entryType === 'expense' && r.planId === planId && String(r.date).startsWith(ym))
+        .reduce((s, r) => s + r.amount, 0);
+    }
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+    function fmtCompact(n) { return Math.abs(n - Math.round(n)) < 0.005 ? String(Math.round(n)) : n.toFixed(2); }
+
+    function openSheet(html, onBind) {
+      const modal = document.getElementById('sheetModal');
+      const box = document.getElementById('sheetBox');
+      box.innerHTML = html;
+      modal.classList.add('show');
+      if (onBind) onBind(box, () => modal.classList.remove('show'));
+    }
+    document.getElementById('sheetModal').addEventListener('click', (e) => {
+      if (e.target.id === 'sheetModal') e.currentTarget.classList.remove('show');
+    });
+
+    function openDailyLimitSheet() {
+      openSheet(`
+        <h3 style="margin:0 0 6px;">每日花销上限</h3>
+        <div style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">超过上限后当日超额日常支出标红提醒；专项计划可另设标准免计每日上限。</div>
+        <input id="dlInput" class="field-input" type="number" step="0.01" placeholder="例如 100（留空关闭）" value="${dailyLimit > 0 ? dailyLimit : ''}" />
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          ${[50, 100, 200, 500].map((v) => `<button class="pill-ghost dl-pre" data-v="${v}" style="flex:1;">¥${v}</button>`).join('')}
+        </div>
+        <div style="display:flex;gap:10px;margin-top:16px;">
+          <button class="pill-ghost" id="dlClear" style="color:var(--red);">关闭上限</button>
+          <button class="pill-btn" id="dlSave" style="flex:1;">保存上限</button>
+        </div>
+      `, (box, close) => {
+        const inp = box.querySelector('#dlInput');
+        box.querySelectorAll('.dl-pre').forEach((b) => b.addEventListener('click', () => { inp.value = b.dataset.v; }));
+        box.querySelector('#dlClear').addEventListener('click', () => { dailyLimit = 0; saveAll(); close(); render(); });
+        box.querySelector('#dlSave').addEventListener('click', () => {
+          dailyLimit = Math.max(0, Number(inp.value) || 0); saveAll(); close(); render();
+        });
+      });
+    }
+
+    function openPlansManagerSheet() {
+      const existingNames = new Set(plans.map((p) => p.name));
+      const presets = PLAN_PRESETS.filter((p) => !existingNames.has(p.name));
+      openSheet(`
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+          <h3 style="margin:0;">专项计划预算</h3>
+          <button class="pill-btn" id="btnNewPlan">＋ 自定义</button>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">买书、AI 等月度专项花销可独立设置预算，开启「免计每日上限」后不触发当天日常超额。</div>
+        ${presets.length ? `
+          <div style="font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px;">一键推荐模板</div>
+          <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px;">
+            ${presets.map((p) => `<button class="pill-ghost add-pre" data-id="${p.id}" style="color:${p.accent};border-color:${p.accent}44;">＋ ${p.icon} ${p.name} ¥${p.monthlyBudget}</button>`).join('')}
+          </div>` : ''}
+        <div>
+          ${plans.length === 0 ? `<div class="card" style="text-align:center;color:var(--muted);font-size:13px;">还没有专项计划，点上方模板 1 秒添加</div>` :
+            plans.map((p) => {
+              const spent = monthPlanSpent(p.id);
+              const over = spent > p.monthlyBudget + 0.005;
+              const pct = Math.min(100, Math.round((spent / Math.max(1, p.monthlyBudget)) * 100));
+              return `<div class="card" style="padding:12px 14px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <div><strong>${p.icon} ${escapeHtml(p.name)}</strong>${p.excludeDailyLimit ? '<span class="plan-tag">免计日限</span>' : ''}</div>
+                  <div style="display:flex;gap:6px;">
+                    <button class="pill-ghost edit-p" data-id="${p.id}">编辑</button>
+                    <button class="pill-ghost del-p" data-id="${p.id}" style="color:var(--red);">删除</button>
+                  </div>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-top:7px;color:${over ? 'var(--red)' : 'var(--muted)'};">
+                  <span>本月已用 ¥${fmtCompact(spent)} / ¥${fmtCompact(p.monthlyBudget)}</span>
+                  <span>${over ? '超额 ¥' + fmtCompact(spent - p.monthlyBudget) : '剩 ¥' + fmtCompact(Math.max(0, p.monthlyBudget - spent))}</span>
+                </div>
+                <div class="bar-track light"><div class="bar-fill" style="width:${pct}%;background:${over ? 'var(--red)' : (p.accent || 'var(--blue)')};"></div></div>
+                ${p.keywords ? `<div style="font-size:11px;color:var(--muted);margin-top:6px;">自动匹配：${escapeHtml(p.keywords)}</div>` : ''}
+              </div>`;
+            }).join('')}
+        </div>
+      `, (box, close) => {
+        box.querySelector('#btnNewPlan').addEventListener('click', () => openPlanEditorSheet(null));
+        box.querySelectorAll('.add-pre').forEach((b) => b.addEventListener('click', () => {
+          const tpl = PLAN_PRESETS.find((x) => x.id === b.dataset.id);
+          if (tpl) openPlanEditorSheet({ ...tpl, id: '' });
+        }));
+        box.querySelectorAll('.edit-p').forEach((b) => b.addEventListener('click', () => {
+          openPlanEditorSheet(planById(b.dataset.id));
+        }));
+        box.querySelectorAll('.del-p').forEach((b) => b.addEventListener('click', () => {
+          const id = b.dataset.id;
+          plans = plans.filter((p) => p.id !== id);
+          records.forEach((r) => { if (r.planId === id) r.planId = null; });
+          saveAll(); openPlansManagerSheet(); render();
+        }));
+      });
+    }
+
+    function openPlanEditorSheet(editing) {
+      const isEdit = Boolean(editing && editing.id);
+      openSheet(`
+        <h3 style="margin:0 0 12px;">${isEdit ? '编辑专项计划' : '新建专项计划'}</h3>
+        <label style="font-size:12px;color:var(--muted);">计划名称</label>
+        <input id="pName" class="field-input" placeholder="如 买书、AI 工具" value="${escapeHtml(editing ? editing.name : '')}" />
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <div style="width:90px;"><label style="font-size:12px;color:var(--muted);">图标</label>
+          <input id="pIcon" class="field-input" value="${escapeHtml(editing ? editing.icon : '📚')}" /></div>
+          <div style="flex:1;"><label style="font-size:12px;color:var(--muted);">本月预算（元）</label>
+          <input id="pBud" class="field-input" type="number" step="0.01" value="${editing ? editing.monthlyBudget : 300}" /></div>
+        </div>
+        <label style="display:flex;align-items:center;justify-content:space-between;background:#fff;padding:12px;border-radius:14px;border:1px solid var(--line);margin-top:12px;">
+          <span><strong>不计入每日花销上限</strong><br><small style="color:var(--muted);">此计划支出不触发当天日常超额红警</small></span>
+          <input id="pExcl" type="checkbox" ${(editing ? editing.excludeDailyLimit : true) ? 'checked' : ''} style="width:20px;height:20px;" />
+        </label>
+        <div style="margin-top:10px;"><label style="font-size:12px;color:var(--muted);">自动归属关键词（逗号分隔）</label>
+        <input id="pKw" class="field-input" placeholder="OpenAI,Cursor,当当,微信读书" value="${escapeHtml(editing ? editing.keywords : '')}" /></div>
+        <div style="display:flex;gap:10px;margin-top:16px;">
+          <button class="pill-ghost" id="pBack">返回</button>
+          <button class="pill-btn" id="pSave" style="flex:1;">保存计划</button>
+        </div>
+      `, (box, close) => {
+        box.querySelector('#pBack').addEventListener('click', () => openPlansManagerSheet());
+        box.querySelector('#pSave').addEventListener('click', () => {
+          const name = box.querySelector('#pName').value.trim();
+          const icon = box.querySelector('#pIcon').value.trim() || '📌';
+          const monthlyBudget = Number(box.querySelector('#pBud').value);
+          const excludeDailyLimit = box.querySelector('#pExcl').checked;
+          const keywords = box.querySelector('#pKw').value.trim();
+          if (!name || !(monthlyBudget > 0)) return;
+          if (isEdit) {
+            plans = plans.map((p) => p.id === editing.id ? { ...p, name, icon, monthlyBudget, excludeDailyLimit, keywords } : p);
+          } else {
+            plans.push({ id: 'plan_' + Date.now(), name, icon, monthlyBudget, excludeDailyLimit, keywords, accent: (editing && editing.accent) || '#426ce0' });
+          }
+          saveAll(); close(); render();
+        });
+      });
+    }
+
+    function openManualAddSheet() {
+      openSheet(`
+        <h3 style="margin:0 0 12px;">记一笔</h3>
+        <div style="display:flex;gap:8px;margin-bottom:10px;">
+          <button class="pill-btn m-type" data-t="expense" style="flex:1;">支出</button>
+          <button class="pill-ghost m-type" data-t="income" style="flex:1;">收入</button>
+        </div>
+        <input id="mAmt" class="field-input" type="number" step="0.01" placeholder="金额（元）" />
+        <input id="mNote" class="field-input" placeholder="备注（如 买架构书 / Claude 订阅）" style="margin-top:8px;" />
+        <select id="mCat" class="field-input" style="margin-top:8px;"></select>
+        <div id="mPlanWrap" style="margin-top:10px;"></div>
+        <button class="pill-btn" id="mSave" style="width:100%;margin-top:16px;padding:12px;">保存记录</button>
+      `, (box, close) => {
+        let entryType = 'expense';
+        let chosenPlanId = null;
+        const catSel = box.querySelector('#mCat');
+        const planWrap = box.querySelector('#mPlanWrap');
+        function syncForm() {
+          box.querySelectorAll('.m-type').forEach((b) => {
+            const on = b.dataset.t === entryType;
+            b.className = (on ? 'pill-btn' : 'pill-ghost') + ' m-type';
+          });
+          const pool = CATEGORIES.filter((c) => c.entryType === entryType);
+          catSel.innerHTML = pool.map((c) => `<option value="${c.id}">${c.icon} ${c.name}</option>`).join('');
+          if (entryType === 'expense' && plans.length) {
+            planWrap.innerHTML = `<div style="font-size:12px;color:var(--muted);margin-bottom:6px;">消费归属（选专项计划可免计每日上限）</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="${!chosenPlanId ? 'pill-btn' : 'pill-ghost'} mp-btn" data-pid="">日常花销</button>
+                ${plans.map((p) => `<button class="${chosenPlanId === p.id ? 'pill-btn' : 'pill-ghost'} mp-btn" data-pid="${p.id}">${p.icon} ${escapeHtml(p.name)}</button>`).join('')}
+              </div>`;
+            planWrap.querySelectorAll('.mp-btn').forEach((b) => b.addEventListener('click', () => {
+              chosenPlanId = b.dataset.pid || null; syncForm();
+            }));
+          } else { planWrap.innerHTML = ''; chosenPlanId = null; }
+        }
+        box.querySelectorAll('.m-type').forEach((b) => b.addEventListener('click', () => { entryType = b.dataset.t; syncForm(); }));
+        syncForm();
+        box.querySelector('#mSave').addEventListener('click', () => {
+          const val = Number(box.querySelector('#mAmt').value);
+          if (!(val > 0)) return;
+          records.unshift({
+            id: String(Date.now()), amount: val, merchant: '手动记账',
+            note: box.querySelector('#mNote').value.trim(), categoryId: catSel.value,
+            paymentKind: entryType === 'income' ? '手动收入' : '手动支出', entryType,
+            planId: entryType === 'expense' ? chosenPlanId : null,
+            date: localDateStr(new Date()), time: new Date().toTimeString().slice(0, 5)
+          });
+          saveAll(); close(); render();
+        });
+      });
+    }
+
+    function openAuroraCard(payment) {
+      const pool = CATEGORIES.filter((c) => c.entryType === payment.entryType);
+      const guessed = guessCategoryId(payment, CATEGORIES);
+      const idx = Math.max(0, pool.findIndex((c) => c.id === guessed));
+      const matched = payment.entryType === 'expense'
+        ? matchPlan(plans, payment.merchant, payment.suggestedNote, pool[idx]?.name || '')
+        : null;
+      activeCardState = {
+        payment, pool, selectedIndex: idx,
+        planId: matched ? matched.id : null,
+        note: payment.suggestedNote || payment.merchant || ''
+      };
+      renderAuroraCard();
+      document.getElementById('auroraOverlay').classList.add('show');
+    }
+
+    function closeAuroraCard() {
+      document.getElementById('auroraOverlay').classList.remove('show');
+      activeCardState = null;
+    }
+
+    function renderAuroraCard() {
+      if (!activeCardState) return;
+      const { payment, pool, selectedIndex, planId, note } = activeCardState;
+      const income = payment.entryType === 'income';
+      const activePlan = income ? null : planById(planId);
+      const todayStatus = computeDayLimitStatus(records.filter((r) => r.date === localDateStr(new Date())), plans, dailyLimit);
+      let over = false;
+      let statusHtml = '';
+      if (!income) {
+        if (activePlan && activePlan.excludeDailyLimit) {
+          const spent = monthPlanSpent(activePlan.id);
+          const rem = activePlan.monthlyBudget - spent - payment.amount;
+          if (rem < -0.005) {
+            over = true;
+            statusHtml = `<span class="sub-pill danger">超计划预算 ¥${fmtCompact(-rem)}</span>`;
+          } else {
+            statusHtml = `<span class="sub-pill ok">免计日限额 · 剩 ¥${fmtCompact(Math.max(0, rem))}</span>`;
+          }
+        } else if (dailyLimit > 0 && todayStatus.countedExpense + payment.amount > dailyLimit + 0.005) {
+          over = true;
+          statusHtml = `<span class="sub-pill danger">已超今日上限 · 超 ¥${fmtCompact(todayStatus.countedExpense + payment.amount - dailyLimit)}</span>`;
+        }
+      }
+      const el = document.getElementById('auroraCard');
+      el.className = 'aurora-card' + (income ? ' income' : '') + (over ? ' over' : '');
+      const sign = income ? '+¥' : '¥';
+      el.innerHTML = `
+        <div class="aurora-head">
+          <div class="aurora-amt">${sign}${payment.amount.toFixed(2)}</div>
+          <input class="aurora-note" id="auroraNoteInput" value="${escapeHtml(note)}" placeholder="✎ 备注" />
+        </div>
+        ${!income && (plans.length || statusHtml) ? `
+          <div class="sub-pills">
+            ${plans.length ? `<button class="sub-pill ${activePlan ? 'plan-on' : ''}" id="btnCyclePlan">${activePlan ? `${activePlan.icon} ${escapeHtml(activePlan.name)} ↻` : '日常花销 ↻'}</button>` : ''}
+            ${statusHtml}
+          </div>` : ''}
+        <div class="prism-line"></div>
+        <div class="cat-list">
+          ${pool.map((c, i) => `
+            <div class="cat-row ${i === selectedIndex ? 'active' : ''}" data-idx="${i}">
+              <span class="cat-emoji">${c.icon}</span>
+              <div class="cat-name">${c.name}</div>
+              <div class="cat-chevron">››</div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="aurora-foot">
+          <div class="dots">${pool.map((_, i) => `<span class="dot ${i === selectedIndex ? 'active' : ''}"></span>`).join('')}</div>
+          <div class="foot-hint">点选分类 · 再次轻点确认</div>
+        </div>`;
+      el.querySelector('#auroraNoteInput').addEventListener('input', (e) => { activeCardState.note = e.target.value; });
+      const cycleBtn = el.querySelector('#btnCyclePlan');
+      if (cycleBtn) {
+        cycleBtn.addEventListener('click', () => {
+          if (!activeCardState.planId) activeCardState.planId = plans[0].id;
+          else {
+            const idx = plans.findIndex((p) => p.id === activeCardState.planId);
+            activeCardState.planId = idx >= 0 && idx + 1 < plans.length ? plans[idx + 1].id : null;
+          }
+          renderAuroraCard();
+        });
+      }
+      el.querySelectorAll('.cat-row').forEach((row) => {
+        row.addEventListener('click', () => {
+          const idx = Number(row.dataset.idx);
+          if (idx === activeCardState.selectedIndex) {
+            const chosen = pool[idx];
+            records.unshift({
+              id: String(Date.now()), amount: payment.amount, merchant: payment.merchant,
+              note: activeCardState.note.trim(), categoryId: chosen.id,
+              paymentKind: payment.paymentKind, entryType: payment.entryType,
+              planId: income ? null : activeCardState.planId,
+              date: localDateStr(new Date()), time: new Date().toTimeString().slice(0, 5)
+            });
+            saveAll();
+            el.innerHTML = `<div style="padding:52px 0;text-align:center;">
+              <div style="width:64px;height:64px;margin:0 auto 12px;border-radius:50%;border:2.5px solid #fff;display:grid;place-items:center;font-size:30px;color:#fff;">✓</div>
+              <div style="font-size:16px;font-weight:700;">已记账 · ${chosen.icon} ${chosen.name}</div>
+            </div>`;
+            setTimeout(() => { closeAuroraCard(); render(); }, 620);
+          } else {
+            activeCardState.selectedIndex = idx;
+            renderAuroraCard();
+          }
+        });
+      });
+    }
+
+    function render() {
+      const main = document.getElementById('appMain');
+      const ym = currentMonthPrefix();
+      const today = localDateStr(new Date());
+      const monthRecs = records.filter((r) => String(r.date).startsWith(ym));
+      const monthExp = monthRecs.filter((r) => r.entryType === 'expense').reduce((s, r) => s + r.amount, 0);
+      const monthInc = monthRecs.filter((r) => r.entryType === 'income').reduce((s, r) => s + r.amount, 0);
+      const todayStatus = computeDayLimitStatus(records.filter((r) => r.date === today), plans, dailyLimit);
+
+      if (currentTab === 'records') {
+        const dayStatusCache = new Map();
+        const getDayStatus = (ds) => {
+          if (!dayStatusCache.has(ds)) {
+            dayStatusCache.set(ds, computeDayLimitStatus(records.filter((r) => r.date === ds), plans, dailyLimit));
+          }
+          return dayStatusCache.get(ds);
+        };
+        const plansHtml = plans.length ? `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:14.5px;">本月专项计划</strong>
+              <button class="pill-ghost" id="btnManagePlansInline" style="color:var(--green);">管理</button>
+            </div>
+            ${plans.map((p) => {
+              const spent = monthPlanSpent(p.id);
+              const over = spent > p.monthlyBudget + 0.005;
+              const pct = Math.min(100, Math.round((spent / Math.max(1, p.monthlyBudget)) * 100));
+              return `<div class="plan-item ${over ? 'over' : ''}" data-pid="${p.id}">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;">
+                  <span><strong>${p.icon} ${escapeHtml(p.name)}</strong>${p.excludeDailyLimit ? '<span class="plan-tag">免计日限</span>' : ''}</span>
+                  <span style="font-variant-numeric:tabular-nums;color:${over ? 'var(--red)' : 'var(--muted)'};font-weight:600;">¥${fmtCompact(spent)} / ¥${fmtCompact(p.monthlyBudget)}</span>
+                </div>
+                <div class="bar-track light"><div class="bar-fill" style="width:${pct}%;background:${over ? 'var(--red)' : (p.accent || 'var(--blue)')};"></div></div>
+              </div>`;
+            }).join('')}
+          </div>` : '';
+
+        main.innerHTML = `
+          <div class="obsidian-card">
+            <div class="obsidian-top">
+              <div class="obsidian-label">${ym} · 本月总支出</div>
+              <button class="obsidian-pill" id="btnHeroPlans">专项计划 ›</button>
+            </div>
+            <div class="obsidian-amount">¥${monthExp.toFixed(2)}</div>
+            <div class="kpi-grid">
+              <div class="kpi-tile" id="btnHeroLimit">
+                <div class="kpi-cap">${todayStatus.over ? '今日超额' : '今日支出'}</div>
+                <div class="kpi-val" style="color:${todayStatus.over ? '#ff766c' : '#fff'};">¥${todayStatus.totalExpense.toFixed(2)}</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-cap">本月收入</div>
+                <div class="kpi-val" style="color:#7aebba;">+¥${monthInc.toFixed(2)}</div>
+              </div>
+              <div class="kpi-tile">
+                <div class="kpi-cap">本月笔数</div>
+                <div class="kpi-val">${monthRecs.length} 笔</div>
+              </div>
+            </div>
+            ${dailyLimit > 0 ? `
+              <div class="limit-strip ${todayStatus.over ? 'over' : ''}" id="btnDailyStrip">
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;">
+                  <span>${todayStatus.over
+                    ? `日常已超额 ¥${fmtCompact(todayStatus.excess)}（上限 ¥${fmtCompact(dailyLimit)}${todayStatus.planExcludedExpense > 0.004 ? ' · 另有计划 ¥' + fmtCompact(todayStatus.planExcludedExpense) : ''}）`
+                    : `日常剩余 ¥${fmtCompact(Math.max(0, dailyLimit - todayStatus.countedExpense))}（上限 ¥${fmtCompact(dailyLimit)}${todayStatus.planExcludedExpense > 0.004 ? ' · 另有计划 ¥' + fmtCompact(todayStatus.planExcludedExpense) : ''}）`}</span>
+                  <span>${Math.round((todayStatus.countedExpense / dailyLimit) * 100)}%</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, Math.round((todayStatus.countedExpense / dailyLimit) * 100))}%;background:${todayStatus.over ? '#ff766c' : '#7aebba'};"></div></div>
+              </div>` : ''}
+          </div>
+          ${plansHtml}
+          <div class="card">
+            <div style="font-size:13px;font-weight:700;margin-bottom:8px;">近期明细（${records.length} 笔）</div>
+            ${records.length === 0 ? `<div style="padding:26px 0;text-align:center;color:var(--muted);font-size:13px;">暂无记录，点右上角「记一笔」或配置专项计划开始记账</div>` :
+              records.map((r) => {
+                const c = catById(r.categoryId);
+                const p = planById(r.planId);
+                const over = r.entryType === 'expense' && getDayStatus(r.date).overIds.has(r.id);
+                return `<div class="rec-row ${over ? 'over' : ''}">
+                  <div class="rec-ico">${c.icon}</div>
+                  <div class="rec-meta">
+                    <div class="rec-title">${escapeHtml(r.note || c.name)}${p ? `<span class="plan-tag">${p.icon} ${escapeHtml(p.name)}</span>` : ''}${over ? '<span class="over-tag">超额</span>' : ''}</div>
+                    <div class="rec-sub">${r.date} ${r.time} · ${escapeHtml(r.merchant)} · ${escapeHtml(r.paymentKind)}</div>
+                  </div>
+                  <div class="rec-amt ${r.entryType === 'income' ? 'income' : over ? 'over' : ''}">${r.entryType === 'income' ? '+' : '-'}¥${r.amount.toFixed(2)}</div>
+                </div>`;
+              }).join('')}
+          </div>`;
+        main.querySelector('#btnHeroPlans').addEventListener('click', openPlansManagerSheet);
+        main.querySelector('#btnHeroLimit').addEventListener('click', openDailyLimitSheet);
+        const dsBtn = main.querySelector('#btnDailyStrip');
+        if (dsBtn) dsBtn.addEventListener('click', openDailyLimitSheet);
+        const mpInline = main.querySelector('#btnManagePlansInline');
+        if (mpInline) mpInline.addEventListener('click', openPlansManagerSheet);
+        main.querySelectorAll('.plan-item').forEach((el) => el.addEventListener('click', openPlansManagerSheet));
+      } else if (currentTab === 'calendar') {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = now.getMonth();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const firstDow = new Date(year, month, 1).getDay();
+        const dayMap = {};
+        records.forEach((r) => { (dayMap[r.date] = dayMap[r.date] || []).push(r); });
+        let cells = '';
+        for (let i = 0; i < firstDow; i++) cells += '<div></div>';
+        for (let d = 1; d <= daysInMonth; d++) {
+          const ds = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          const st = computeDayLimitStatus(dayMap[ds] || [], plans, dailyLimit);
+          cells += `<div class="cal-cell ${st.over ? 'over' : ''} ${ds === selectedDay ? 'selected' : ''}" data-day="${ds}">
+            <div>${d}</div>
+            ${st.totalExpense > 0 ? `<div class="cal-amt">-${st.totalExpense.toFixed(0)}</div>` : ''}
+          </div>`;
+        }
+        const dayList = dayMap[selectedDay] || [];
+        const selStatus = computeDayLimitStatus(dayList, plans, dailyLimit);
+        main.innerHTML = `
+          <div class="card">
+            <div style="font-weight:700;margin-bottom:10px;">${year}年${month + 1}月 收支日历</div>
+            <div class="cal-grid" style="font-size:11px;color:var(--muted);margin-bottom:6px;"><div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div></div>
+            <div class="cal-grid">${cells}</div>
+          </div>
+          <div class="card">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <strong>${selectedDay}（${dayList.length} 笔）</strong>
+              <span style="font-size:12px;">
+                ${selStatus.planExcludedExpense > 0.004 ? `<span class="plan-tag">含计划 ¥${fmtCompact(selStatus.planExcludedExpense)}</span>` : ''}
+                ${selStatus.over ? `<span class="over-tag">超额 ¥${fmtCompact(selStatus.excess)}</span>` : ''}
+              </span>
+            </div>
+            ${dayList.length === 0 ? `<div style="padding:18px 0;text-align:center;color:var(--muted);font-size:13px;">当日暂无消费记录</div>` :
+              dayList.map((r) => {
+                const c = catById(r.categoryId);
+                const p = planById(r.planId);
+                const over = selStatus.overIds.has(r.id);
+                return `<div class="rec-row ${over ? 'over' : ''}"><div class="rec-ico">${c.icon}</div><div class="rec-meta"><div class="rec-title">${escapeHtml(r.note || c.name)}${p ? `<span class="plan-tag">${p.icon} ${escapeHtml(p.name)}</span>` : ''}${over ? '<span class="over-tag">超额</span>' : ''}</div><div class="rec-sub">${escapeHtml(r.merchant)} · ${escapeHtml(r.paymentKind)}</div></div><div class="rec-amt ${r.entryType === 'income' ? 'income' : over ? 'over' : ''}">${r.entryType === 'income' ? '+' : '-'}¥${r.amount.toFixed(2)}</div></div>`;
+              }).join('')}
+          </div>`;
+        main.querySelectorAll('.cal-cell').forEach((el) => el.addEventListener('click', () => { selectedDay = el.dataset.day; render(); }));
+      } else if (currentTab === 'stats') {
+        const pool = records.filter((r) => r.entryType === statsType);
+        const total = pool.reduce((s, r) => s + r.amount, 0);
+        const groups = {};
+        pool.forEach((r) => {
+          groups[r.categoryId] = groups[r.categoryId] || { sum: 0, list: [] };
+          groups[r.categoryId].sum += r.amount;
+          groups[r.categoryId].list.push(r);
+        });
+        const sorted = Object.entries(groups).sort((a, b) => b[1].sum - a[1].sum);
+        main.innerHTML = `
+          <div class="seg">
+            <button class="${statsType === 'expense' ? 'active' : ''}" data-st="expense">支出统计</button>
+            <button class="${statsType === 'income' ? 'active' : ''}" data-st="income">收入统计</button>
+          </div>
+          <div class="card">
+            <div style="font-weight:700;margin-bottom:10px;">支出构成（点大类展开每笔明细）· 合计 ¥${total.toFixed(2)}</div>
+            ${sorted.length === 0 ? `<div style="padding:20px 0;text-align:center;color:var(--muted);font-size:13px;">暂无数据</div>` :
+              sorted.map(([cid, g]) => {
+                const c = catById(cid);
+                const pct = total > 0 ? Math.round((g.sum / total) * 100) : 0;
+                const open = expandedCatId === cid;
+                return `<div style="padding:10px 0;border-bottom:1px solid #f1f5f9;">
+                  <div class="stat-head" data-cid="${cid}" style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+                    <span style="font-size:22px;">${c.icon}</span>
+                    <span style="font-weight:700;flex:1;">${c.name} <small style="color:var(--muted);font-weight:400;">${pct}% · ${g.list.length}笔</small></span>
+                    <span style="font-weight:700;">¥${g.sum.toFixed(2)} ${open ? '▴' : '▾'}</span>
+                  </div>
+                  ${open ? `<div style="padding:8px 0 0 32px;">${g.list.map((r) => {
+                    const p = planById(r.planId);
+                    return `<div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;color:#475569;"><span>${r.date} ${escapeHtml(r.note || r.merchant)}${p ? `<span class="plan-tag">${p.icon} ${escapeHtml(p.name)}</span>` : ''}</span><span>¥${r.amount.toFixed(2)}</span></div>`;
+                  }).join('')}</div>` : ''}
+                </div>`;
+              }).join('')}
+          </div>`;
+        main.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => { statsType = b.dataset.st; render(); }));
+        main.querySelectorAll('.stat-head').forEach((h) => h.addEventListener('click', () => { expandedCatId = expandedCatId === h.dataset.cid ? null : h.dataset.cid; render(); }));
+      } else {
+        main.innerHTML = `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer;" id="setDailyLimit">
+              <div><strong>🎯 每日花销上限</strong><div style="font-size:12px;color:var(--muted);">超过后当日日常超额标红提醒</div></div>
+              <span style="font-weight:700;color:var(--green);">${dailyLimit > 0 ? '¥' + fmtCompact(dailyLimit) + '/天 ›' : '未设置 ›'}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0 2px;cursor:pointer;" id="setPlans">
+              <div><strong>📌 专项计划预算</strong><div style="font-size:12px;color:var(--muted);">买书、AI 等另设预算，免计每日上限</div></div>
+              <span style="font-weight:700;color:var(--blue);">${plans.length ? plans.length + ' 项 ›' : '去添加 ›'}</span>
+            </div>
+          </div>
+          <div class="card">
+            <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;">iPhone 离线安装与快捷指令自动记账</div>
+            <ol style="padding-left:18px;margin:0;font-size:12.5px;line-height:1.75;color:#334155;">
+              <li>在 iPhone <strong>Safari</strong> 打开本页 → 分享 → <strong>添加到主屏幕</strong>，即可生成离线独立轻记 App。</li>
+              <li>打开 iPhone <strong>快捷指令</strong> → 新建：<code>截屏</code> → <code>从图像中提取文本</code> → <code>URL 编码</code> → 打开 URL <code>#quick-add?text=[编码文本]</code>。</li>
+              <li>设置 › 辅助功能 › 触控 › <strong>轻点背面两下</strong> 绑定指令，付款后轻敲背面即弹黑曜石记账卡并自动匹配专项计划。</li>
+            </ol>
+          </div>
+          <div class="card">
+            <div style="font-weight:700;font-size:14px;margin-bottom:8px;">识别引擎实测</div>
+            <textarea id="parseTestBox" rows="4">支付成功
+当当网
+实付金额 ¥128.00
+完成</textarea>
+            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+              <button class="pill-btn" id="btnRunParse">识别并弹黑曜石卡片</button>
+              <button class="pill-ghost" id="btnSampleAi">AI 订阅样例</button>
+            </div>
+            <div id="parseFeedback" style="margin-top:10px;"></div>
+          </div>`;
+        main.querySelector('#setDailyLimit').addEventListener('click', openDailyLimitSheet);
+        main.querySelector('#setPlans').addEventListener('click', openPlansManagerSheet);
+        const box = main.querySelector('#parseTestBox');
+        const fb = main.querySelector('#parseFeedback');
+        main.querySelector('#btnSampleAi').addEventListener('click', () => {
+          box.value = '【招商银行】您尾号8888信用卡消费人民币140.00元，商户：OpenAI ChatGPT Plus。';
+        });
+        main.querySelector('#btnRunParse').addEventListener('click', () => {
+          const parsed = parsePaymentText(box.value);
+          if (!parsed) fb.innerHTML = '<span class="badge-err">已拦截：非已完成支付或疑似截图/验证码</span>';
+          else {
+            fb.innerHTML = `<span class="badge-ok">识别成功：¥${parsed.amount.toFixed(2)} · ${escapeHtml(parsed.merchant)}</span>`;
+            openAuroraCard(parsed);
+          }
+        });
+      }
+    }
+
+    document.querySelectorAll('nav.tabs button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('nav.tabs button').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentTab = btn.dataset.tab;
+        render();
+      });
+    });
+    document.getElementById('btnOpenPlans').addEventListener('click', openPlansManagerSheet);
+    document.getElementById('btnManualAdd').addEventListener('click', openManualAddSheet);
+    document.getElementById('auroraOverlay').addEventListener('click', (e) => {
+      if (e.target.id === 'auroraOverlay') closeAuroraCard();
+    });
+
+    function checkHashCapture() {
+      const hash = location.hash || '';
+      if (hash.startsWith('#quick-add')) {
+        const q = new URLSearchParams(hash.split('?')[1] || '');
+        const text = q.get('text');
+        if (text) {
+          const parsed = parsePaymentText(text);
+          if (parsed) openAuroraCard(parsed);
+        }
+      }
+    }
+    window.addEventListener('hashchange', checkHashCapture);
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    render();
+    checkHashCapture();
+  </script>
+</body>
+</html>

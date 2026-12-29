@@ -1,0 +1,81 @@
+name: Build & Test LightLedger iOS (.ipa)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'LightLedger-iOS-Native/**'
+      - '.github/workflows/ios-build.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test-ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        working-directory: LightLedger-iOS-Native
+        run: xcodegen generate
+
+      - name: Run XCTest on iOS Simulator
+        working-directory: LightLedger-iOS-Native
+        run: |
+          SIM_ID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          for runtime, devs in sorted(data.get("devices", {}).items(), reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for d in devs:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      print(d["udid"])
+                      sys.exit(0)
+          sys.exit(1)
+          ')
+          echo "Using iOS Simulator UDID: $SIM_ID"
+          xcodebuild test \
+            -project LightLedger.xcodeproj \
+            -scheme LightLedger \
+            -destination "id=$SIM_ID" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build Unsigned .ipa (AltStore / Sideloadly / TrollStore)
+        working-directory: LightLedger-iOS-Native
+        run: |
+          xcodebuild build \
+            -project LightLedger.xcodeproj \
+            -scheme LightLedger \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CONFIGURATION_BUILD_DIR="$PWD/build"
+          mkdir -p build/Payload
+          cp -r build/LightLedger.app build/Payload/
+          (cd build && zip -qry LightLedger-iOS-0.28.56-unsigned.ipa Payload)
+          ls -lh build/LightLedger-iOS-0.28.56-unsigned.ipa
+
+      - name: Upload Downloadable .ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LightLedger-iOS-0.28.56-ipa
+          path: LightLedger-iOS-Native/build/LightLedger-iOS-0.28.56-unsigned.ipa
+
+      - name: Publish .ipa to GitHub Release v0.28.56
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IPA_FILE="LightLedger-iOS-Native/build/LightLedger-iOS-0.28.56-unsigned.ipa"
+          if gh release view v0.28.56 >/dev/null 2>&1; then
+            gh release upload v0.28.56 "$IPA_FILE" --clobber
+          else
+            gh release create v0.28.56 "$IPA_FILE" \
+              --title "轻记 v0.28.56（计划预算版 · iOS 原生 .ipa）" \
+              --notes "轻记 iOS 原生 SwiftUI 安装包（v0.28.56，已通过 XCTest 单元测试），包含专项计划预算（买书/AI）、免计每日上限、纯黑黑曜石卡片与轻点背面快捷指令支持。可通过 AltStore / Sideloadly / TrollStore 安装到 iPhone。"
+          fi
