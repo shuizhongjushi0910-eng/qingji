@@ -183,6 +183,7 @@ struct AuroraQuickEntryCardView: View {
                                                 selectedIndex = idx
                                                 orbitAngle += 56
                                             }
+                                            LedgerEarconPlayer.shared.playSelection(index: idx)
                                         }
                                     } label: {
                                         HStack(spacing: 12) {
@@ -266,11 +267,6 @@ struct AuroraQuickEntryCardView: View {
     }
 
     private func commit(_ cat: LedgerCategory) {
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(.success)
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { saved = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.70) {
-            onCommit(cat, noteText.trimmingCharacters(in: .whitespacesAndNewlines), selectedPlanId)
-        }
+        onCommit(cat, noteText.trimmingCharacters(in: .whitespacesAndNewlines), selectedPlanId)
     }
 }

@@ -65,4 +65,18 @@ final class PaymentTextParserTests: XCTestCase {
         XCTAssertEqual(result?.amount ?? 0, 128.00, accuracy: 0.001)
         XCTAssertEqual(result?.merchant, "当当网")
     }
+
+    func testEarconSynthesizerProducesZeroEdgedCrystalWaveforms() {
+        let sel = LedgerEarconSynth.selection(index: 0)
+        let sw = LedgerEarconSynth.typeSwitch(income: true)
+        let comp = LedgerEarconSynth.completion()
+        XCTAssertEqual(sel.count, Int((0.115 * 44_100).rounded()))
+        XCTAssertEqual(sw.count, Int((0.220 * 44_100).rounded()))
+        XCTAssertEqual(comp.count, Int((0.680 * 44_100).rounded()))
+        XCTAssertEqual(comp.first, 0)
+        XCTAssertEqual(comp.last, 0)
+        let peak = comp.map { abs($0) }.max() ?? 0
+        XCTAssertGreaterThan(peak, 0.35)
+        XCTAssertLessThanOrEqual(peak, 0.45)
+    }
 }

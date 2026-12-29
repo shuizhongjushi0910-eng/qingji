@@ -20,29 +20,55 @@ struct RootTabView: View {
     @EnvironmentObject var store: LedgerStore
     @State private var tab = 0
     @State private var showManual = false
+    @State private var manualDateOverride = Date()
     @State private var showPlans = false
     @State private var showDailyLimit = false
+    @State private var showMonthlyBudget = false
+    @State private var editingRecord: TransactionRecord?
 
     var body: some View {
-        ZStack {
-            TabView(selection: $tab) {
-                RecordsTabView(showManual: $showManual, showPlans: $showPlans, showDailyLimit: $showDailyLimit)
-                    .tabItem { Label("明细", systemImage: "list.bullet.rectangle") }
-                    .tag(0)
-                CalendarTabView()
-                    .tabItem { Label("日历", systemImage: "calendar") }
-                    .tag(1)
-                StatsTabView()
-                    .tabItem { Label("统计", systemImage: "chart.bar.xaxis") }
-                    .tag(2)
-                ShortcutsSetupView(showPlans: $showPlans, showDailyLimit: $showDailyLimit)
-                    .tabItem { Label("设置", systemImage: "slider.horizontal.3") }
-                    .tag(3)
+        ZStack(alignment: .bottom) {
+            AtmosphericCanvasBackground()
+
+            Group {
+                if tab == 0 {
+                    RecordsTabView(
+                        onOpenPlans: { showPlans = true },
+                        onOpenCalendar: { tab = 2 },
+                        onOpenDailyLimit: { showDailyLimit = true },
+                        onOpenMonthlyBudget: { showMonthlyBudget = true },
+                        onEditRecord: { editingRecord = $0 }
+                    )
+                } else if tab == 1 {
+                    StatsTabView(
+                        onOpenCalendar: { tab = 2 },
+                        onEditRecord: { editingRecord = $0 }
+                    )
+                } else if tab == 2 {
+                    CalendarTabView(
+                        onEditRecord: { editingRecord = $0 },
+                        onAddForDate: { dt in
+                            manualDateOverride = dt
+                            showManual = true
+                        }
+                    )
+                } else {
+                    SettingsTabView(
+                        onOpenPlans: { showPlans = true },
+                        onOpenDailyLimit: { showDailyLimit = true },
+                        onOpenMonthlyBudget: { showMonthlyBudget = true }
+                    )
+                }
             }
-            .tint(Color(red: 0.10, green: 0.53, blue: 0.33))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            BottomGlassDock(selectedTab: $tab) {
+                manualDateOverride = Date()
+                showManual = true
+            }
 
             if let capture = store.pendingCapture {
-                Color.black.opacity(0.36)
+                Color.black.opacity(0.42)
                     .ignoresSafeArea()
                     .onTapGesture { store.pendingCapture = nil }
                 let cats = store.categories(for: capture.entryType)
@@ -52,34 +78,46 @@ struct RootTabView: View {
                     ? store.matchPlan(merchant: capture.merchant, note: capture.suggestedNote, categoryName: guessedCatName)
                     : nil
                 let planSpentMap = Dictionary(uniqueKeysWithValues: store.plans.map { ($0.id, store.monthlySpent(for: $0.id)) })
-                AuroraQuickEntryCardView(
-                    payment: capture,
-                    categories: cats,
-                    initialIndex: idx,
-                    plans: store.plans,
-                    initialPlanId: matchedPlan?.id,
-                    dailyLimit: store.dailyLimit,
-                    dayCountedSpent: store.dailyCountedExpense(on: Date()),
-                    planMonthlySpent: planSpentMap,
-                    onCommit: { cat, note, planId in
-                        store.addRecord(
-                            amount: capture.amount,
-                            merchant: capture.merchant,
-                            note: note,
-                            categoryId: cat.id,
-                            paymentKind: capture.paymentKind,
-                            entryType: capture.entryType,
-                            planId: planId
-                        )
-                        store.pendingCapture = nil
-                    },
-                    onDismiss: { store.pendingCapture = nil }
-                )
+                VStack {
+                    AuroraQuickEntryCardView(
+                        payment: capture,
+                        categories: cats,
+                        initialIndex: idx,
+                        plans: store.plans,
+                        initialPlanId: matchedPlan?.id,
+                        dailyLimit: store.dailyLimit,
+                        dayCountedSpent: store.dailyCountedExpense(on: Date()),
+                        planMonthlySpent: planSpentMap,
+                        onCommit: { cat, note, planId in
+                            store.addRecord(
+                                amount: capture.amount,
+                                merchant: capture.merchant,
+                                note: note,
+                                categoryId: cat.id,
+                                paymentKind: capture.paymentKind,
+                                entryType: capture.entryType,
+                                planId: planId
+                            )
+                            store.pendingCapture = nil
+                            store.triggerSuccessIsland()
+                        },
+                        onDismiss: { store.pendingCapture = nil }
+                    )
+                    .padding(.top, 56)
+                    Spacer()
+                }
                 .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            if store.showingSuccessIsland {
+                SuccessCompletionIslandView {
+                    store.showingSuccessIsland = false
+                }
+                .zIndex(200)
             }
         }
         .sheet(isPresented: $showManual) {
-            ManualQuickSheet().environmentObject(store)
+            ManualEntrySheet(initialDate: manualDateOverride).environmentObject(store)
         }
         .sheet(isPresented: $showPlans) {
             BudgetPlansManagerSheet().environmentObject(store)
@@ -87,351 +125,1336 @@ struct RootTabView: View {
         .sheet(isPresented: $showDailyLimit) {
             DailyLimitSheet().environmentObject(store)
         }
+        .sheet(isPresented: $showMonthlyBudget) {
+            MonthlyBudgetSheet().environmentObject(store)
+        }
+        .sheet(item: $editingRecord) { rec in
+            RecordEditorSheet(record: rec).environmentObject(store)
+        }
     }
 }
+
+// MARK: - Tab 0: 明细 (Home Screen)
 
 struct RecordsTabView: View {
     @EnvironmentObject var store: LedgerStore
-    @Binding var showManual: Bool
-    @Binding var showPlans: Bool
-    @Binding var showDailyLimit: Bool
+    let onOpenPlans: () -> Void
+    let onOpenCalendar: () -> Void
+    let onOpenDailyLimit: () -> Void
+    let onOpenMonthlyBudget: () -> Void
+    let onEditRecord: (TransactionRecord) -> Void
+
+    @State private var searchExpanded = false
+    @State private var searchQuery = ""
 
     var body: some View {
         let cal = Calendar.current
-        let monthExp = store.records
-            .filter { $0.entryType == .expense && cal.isDate($0.occurredAt, equalTo: Date(), toGranularity: .month) }
+        let now = Date()
+        let monthRecs = store.records.filter { cal.isDate($0.occurredAt, equalTo: now, toGranularity: .month) }
+        let monthExp = monthRecs.filter { $0.entryType == .expense }.reduce(0) { $0 + $1.amount }
+        let monthInc = monthRecs.filter { $0.entryType == .income }.reduce(0) { $0 + $1.amount }
+        let todayTotal = store.records
+            .filter { $0.entryType == .expense && cal.isDateInToday($0.occurredAt) }
             .reduce(0) { $0 + $1.amount }
-        let monthInc = store.records
-            .filter { $0.entryType == .income && cal.isDate($0.occurredAt, equalTo: Date(), toGranularity: .month) }
-            .reduce(0) { $0 + $1.amount }
-        let todayCounted = store.dailyCountedExpense(on: Date())
-        let todayPlan = store.planExcludedExpense(on: Date())
+        let todayCounted = store.dailyCountedExpense(on: now)
+        let todayPlan = store.planExcludedExpense(on: now)
         let todayOver = store.dailyLimit > 0 && todayCounted > store.dailyLimit + 0.005
-        let todayOverIds = store.overDailyLimitRecordIds(on: Date())
 
-        NavigationStack {
-            List {
-                // Pure-Black Smoked Obsidian Hero Card
-                Section {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text("本月总支出")
-                                .font(.caption)
-                                .foregroundStyle(.white.opacity(0.68))
-                            Spacer()
-                            Button { showPlans = true } label: {
-                                Text("专项计划 ›")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 10).padding(.vertical, 4)
-                                    .background(.white.opacity(0.14), in: Capsule())
-                            }
-                            .buttonStyle(.plain)
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("明细")
+                        .font(.system(size: 30, weight: .bold))
+                        .foregroundStyle(LedgerTheme.ink)
+                    Spacer()
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            searchExpanded.toggle()
+                            if !searchExpanded { searchQuery = "" }
                         }
-                        Text("¥" + String(format: "%.2f", monthExp))
-                            .font(.system(size: 34, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.white)
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(todayOver ? "今日日常超额" : "今日日常")
-                                    .font(.caption2).foregroundStyle(.white.opacity(0.65))
-                                Text("¥" + String(format: "%.2f", todayCounted))
-                                    .font(.subheadline.bold().monospacedDigit())
-                                    .foregroundStyle(todayOver ? Color(red: 1, green: 0.48, blue: 0.44) : .white)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(9)
-                            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                            .onTapGesture { showDailyLimit = true }
+                    } label: {
+                        Image(systemName: searchExpanded ? "xmark" : "magnifyingglass")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(LedgerTheme.muted)
+                            .frame(width: 42, height: 42)
+                            .background(Color.white.opacity(0.92), in: Circle())
+                            .overlay(Circle().stroke(Color.white, lineWidth: 1))
+                            .shadow(color: Color.black.opacity(0.06), radius: 8, y: 3)
+                    }
+                    .buttonStyle(.plain)
+                }
 
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("本月收入")
-                                    .font(.caption2).foregroundStyle(.white.opacity(0.65))
-                                Text("+¥" + String(format: "%.2f", monthInc))
-                                    .font(.subheadline.bold().monospacedDigit())
-                                    .foregroundStyle(.mint)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(9)
-                            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                if searchExpanded {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(LedgerTheme.muted)
+                        TextField("搜索备注、商家或分类", text: $searchQuery)
+                            .font(.system(size: 15))
+                        if !searchQuery.isEmpty {
+                            Button { searchQuery = "" } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(LedgerTheme.subtle)
+                            }.buttonStyle(.plain)
                         }
-                        if store.dailyLimit > 0 {
-                            let rem = store.dailyLimit - todayCounted
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 46)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(LedgerTheme.line, lineWidth: 1))
+                } else {
+                    heroCard(monthExp: monthExp, monthInc: monthInc, monthCount: monthRecs.count,
+                             todayTotal: todayTotal, todayCounted: todayCounted, todayPlan: todayPlan, todayOver: todayOver)
+
+                    if !store.plans.isEmpty {
+                        plansDashboardCard
+                    }
+                }
+
+                recordsListSection
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 14)
+            .padding(.bottom, 110)
+        }
+    }
+
+    private func heroCard(monthExp: Double, monthInc: Double, monthCount: Int,
+                          todayTotal: Double, todayCounted: Double, todayPlan: Double, todayOver: Bool) -> some View {
+        let now = Date()
+        let cal = Calendar.current
+        let ymTitle = "\(cal.component(.year, from: now))年\(cal.component(.month, from: now))月"
+
+        return ObsidianGlassCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 6) {
+                    Text("\(ymTitle) · 本月支出")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white.opacity(0.72))
+                    Spacer()
+                    Button(action: onOpenPlans) {
+                        Text("专项计划")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Color(red: 218/255, green: 226/255, blue: 246/255))
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(.white.opacity(0.11), in: Capsule())
+                            .overlay(Capsule().stroke(.white.opacity(0.28), lineWidth: 0.8))
+                    }.buttonStyle(.plain)
+
+                    Button(action: onOpenCalendar) {
+                        HStack(spacing: 3) {
+                            Text("账单日历")
+                            Image(systemName: "chevron.right").font(.system(size: 9.5, weight: .bold))
+                        }
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(.white.opacity(0.11), in: Capsule())
+                        .overlay(Capsule().stroke(.white.opacity(0.28), lineWidth: 0.8))
+                    }.buttonStyle(.plain)
+                }
+
+                StyledMoneyText(amount: monthExp, fontSize: 35, color: .white)
+
+                HStack(spacing: 8) {
+                    heroTile(title: todayOver ? "今日超额" : "今日支出",
+                             value: "¥\(String(format: "%.2f", todayTotal))",
+                             color: todayOver ? LedgerTheme.overOnDark : .white)
+                        .onTapGesture(perform: onOpenDailyLimit)
+                    heroTile(title: "本月收入",
+                             value: "+¥\(String(format: "%.2f", monthInc))",
+                             color: LedgerTheme.mintOnDark)
+                    heroTile(title: "本月笔数",
+                             value: "\(monthCount) 笔",
+                             color: Color(red: 224/255, green: 236/255, blue: 230/255))
+                }
+
+                // Monthly Budget Strip
+                Button(action: onOpenMonthlyBudget) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if store.monthlyBudget > 0 {
+                            let rem = store.monthlyBudget - monthExp
+                            let ratio = min(1.0, monthExp / store.monthlyBudget)
+                            let daysInM = cal.range(of: .day, in: .month, for: now)?.count ?? 30
+                            let daysLeft = max(1, daysInM - cal.component(.day, from: now) + 1)
+                            let over = rem < -0.005
+                            HStack {
+                                Text(over
+                                     ? "本月已超支 ¥\(LedgerTheme.compactYuan(-rem))"
+                                     : "月预算剩余 ¥\(LedgerTheme.compactYuan(rem)) · 日均可用 ¥\(LedgerTheme.compactYuan(max(0, rem) / Double(daysLeft)))")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(over ? Color(red: 1, green: 0.70, blue: 0.67) : Color(red: 0.89, green: 0.95, blue: 0.92))
+                                    .lineLimit(1)
+                                Spacer()
+                                Text("\(Int((ratio * 100).rounded()))%")
+                                    .font(.system(size: 11).monospacedDigit())
+                                    .foregroundStyle(.white.opacity(0.72))
+                            }
+                            GeometryReader { g in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(.white.opacity(0.16))
+                                    Capsule()
+                                        .fill(over ? LedgerTheme.overOnDark : ratio >= 0.8 ? LedgerTheme.amber : LedgerTheme.mintOnDark)
+                                        .frame(width: max(4, g.size.width * CGFloat(ratio)))
+                                }
+                            }.frame(height: 4.5)
+                        } else {
+                            HStack {
+                                Text("设置月度预算 · 自动计算每日可花额度")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.white.opacity(0.78))
+                                Spacer()
+                                Text("去设置 ›")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(LedgerTheme.mintOnDark)
+                            }
+                        }
+                    }
+                    .padding(10)
+                    .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(.white.opacity(0.14), lineWidth: 0.7))
+                }.buttonStyle(.plain)
+
+                if store.dailyLimit > 0 {
+                    let rem = store.dailyLimit - todayCounted
+                    let ratio = min(1.0, todayCounted / store.dailyLimit)
+                    let planSuffix = todayPlan > 0.004 ? " · 另有计划 ¥\(LedgerTheme.compactYuan(todayPlan))" : ""
+                    Button(action: onOpenDailyLimit) {
+                        VStack(alignment: .leading, spacing: 6) {
                             HStack {
                                 Text(todayOver
-                                     ? String(format: "日常已超额 ¥%.2f（上限 ¥%.0f）", -rem, store.dailyLimit)
-                                     : String(format: "日常剩余 ¥%.2f（上限 ¥%.0f）", max(0, rem), store.dailyLimit))
-                                    .font(.caption2.weight(.medium))
-                                    .foregroundStyle(todayOver ? Color(red: 1, green: 0.65, blue: 0.62) : .white.opacity(0.84))
+                                     ? "日常已超额 ¥\(LedgerTheme.compactYuan(-rem))（上限 ¥\(LedgerTheme.compactYuan(store.dailyLimit))\(planSuffix)）"
+                                     : "日常剩余 ¥\(LedgerTheme.compactYuan(max(0, rem)))（上限 ¥\(LedgerTheme.compactYuan(store.dailyLimit))\(planSuffix)）")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(todayOver ? Color(red: 1, green: 0.74, blue: 0.71) : Color(red: 0.89, green: 0.95, blue: 0.92))
+                                    .lineLimit(1)
                                 Spacer()
-                                if todayPlan > 0.005 {
-                                    Text(String(format: "另有计划 ¥%.0f", todayPlan))
-                                        .font(.caption2)
-                                        .foregroundStyle(Color(red: 0.68, green: 0.80, blue: 1.0))
-                                }
+                                Text("\(Int(((todayCounted / store.dailyLimit) * 100).rounded()))%")
+                                    .font(.system(size: 11).monospacedDigit())
+                                    .foregroundStyle(todayOver ? LedgerTheme.overOnDark : .white.opacity(0.72))
                             }
-                            .onTapGesture { showDailyLimit = true }
-                        }
-                    }
-                    .padding(16)
-                    .background(
-                        LinearGradient(colors: [Color(red: 0.08, green: 0.085, blue: 0.095), Color(red: 0.02, green: 0.02, blue: 0.025)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    )
-                    .listRowInsets(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14))
-                    .listRowBackground(Color.clear)
-                }
-
-                if !store.plans.isEmpty {
-                    Section {
-                        ForEach(store.plans) { plan in
-                            let spent = store.monthlySpent(for: plan.id)
-                            let over = spent > plan.monthlyBudget + 0.005
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text("\(plan.icon) \(plan.name)").font(.subheadline.weight(.semibold))
-                                    if plan.excludeDailyLimit {
-                                        Text("免计日限")
-                                            .font(.caption2.weight(.medium))
-                                            .foregroundStyle(.blue)
-                                            .padding(.horizontal, 6).padding(.vertical, 2)
-                                            .background(Color.blue.opacity(0.12), in: Capsule())
-                                    }
-                                    Spacer()
-                                    Text(String(format: "¥%.0f / ¥%.0f", spent, plan.monthlyBudget))
-                                        .font(.caption.monospacedDigit().weight(.semibold))
-                                        .foregroundStyle(over ? .red : .secondary)
+                            GeometryReader { g in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(.white.opacity(0.16))
+                                    Capsule()
+                                        .fill(todayOver ? LedgerTheme.overOnDark : LedgerTheme.mintOnDark)
+                                        .frame(width: max(4, g.size.width * CGFloat(ratio)))
                                 }
-                                ProgressView(value: min(spent, plan.monthlyBudget), total: max(1, plan.monthlyBudget))
-                                    .tint(over ? .red : .blue)
-                            }
-                            .padding(.vertical, 3)
-                            .contentShape(Rectangle())
-                            .onTapGesture { showPlans = true }
+                            }.frame(height: 4.5)
                         }
-                    } header: {
-                        HStack {
-                            Text("本月专项计划")
-                            Spacer()
-                            Button("管理") { showPlans = true }.font(.caption)
-                        }
-                    }
+                        .padding(10)
+                        .background((todayOver ? Color.red.opacity(0.18) : Color.white.opacity(0.07)),
+                                    in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            .stroke(todayOver ? LedgerTheme.overOnDark.opacity(0.45) : Color.white.opacity(0.14), lineWidth: 0.75))
+                    }.buttonStyle(.plain)
                 }
-
-                Section("近期明细") {
-                    if store.records.isEmpty {
-                        VStack(spacing: 10) {
-                            Text("还没有记账记录").font(.headline)
-                            Text("点右上角「+」手动记账，或用快捷指令呼出黑曜石卡片")
-                                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 32)
-                    } else {
-                        ForEach(store.records) { rec in
-                            let cat = store.category(byId: rec.categoryId)
-                            let plan = store.plan(byId: rec.planId)
-                            let isOver = cal.isDateInToday(rec.occurredAt) && todayOverIds.contains(rec.id)
-                            HStack(spacing: 12) {
-                                Text(cat?.icon ?? "✨")
-                                    .font(.title2)
-                                    .frame(width: 42, height: 42)
-                                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 5) {
-                                        Text(rec.note.isEmpty ? (cat?.name ?? "其他") : rec.note).font(.headline)
-                                        if let plan {
-                                            Text("\(plan.icon) \(plan.name)")
-                                                .font(.caption2.weight(.semibold))
-                                                .foregroundStyle(.blue)
-                                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                                .background(Color.blue.opacity(0.12), in: Capsule())
-                                        }
-                                        if isOver {
-                                            Text("超额")
-                                                .font(.caption2.weight(.bold))
-                                                .foregroundStyle(.red)
-                                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                                .background(Color.red.opacity(0.12), in: Capsule())
-                                        }
-                                    }
-                                    Text("\(rec.merchant) · \(rec.paymentKind)")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text((rec.entryType == .income ? "+¥" : "-¥") + String(format: "%.2f", rec.amount))
-                                    .font(.headline.monospacedDigit())
-                                    .foregroundStyle(rec.entryType == .income ? Color.teal : isOver ? Color.red : Color.primary)
-                            }
-                        }
-                    }
-                }
-            }
-            .navigationTitle("轻记")
-            .toolbar {
-                Button { showManual = true } label: { Image(systemName: "plus.circle.fill").font(.title3) }
             }
         }
     }
+
+    private func heroTile(title: String, value: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.68))
+            Text(value).font(.system(size: 13.5, weight: .bold).monospacedDigit()).foregroundStyle(color).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10).padding(.vertical, 9)
+        .background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(.white.opacity(0.15), lineWidth: 0.7))
+    }
+
+    private var plansDashboardCard: some View {
+        let totB = store.plans.reduce(0) { $0 + $1.monthlyBudget }
+        let totS = store.plans.reduce(0) { $0 + store.monthlySpent(for: $1.id) }
+        return FrostedGlassCard {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 8) {
+                    Text("本月专项计划").font(.system(size: 14.5, weight: .bold)).foregroundStyle(LedgerTheme.ink)
+                    Text("已用 ¥\(LedgerTheme.compactYuan(totS)) / ¥\(LedgerTheme.compactYuan(totB))")
+                        .font(.system(size: 11.5).monospacedDigit()).foregroundStyle(LedgerTheme.muted)
+                    Spacer()
+                    Button("管理", action: onOpenPlans)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(LedgerTheme.green)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(LedgerTheme.greenSoft, in: Capsule())
+                }
+
+                ForEach(store.plans) { plan in
+                    let spent = store.monthlySpent(for: plan.id)
+                    let over = spent > plan.monthlyBudget + 0.005
+                    let accent = over ? LedgerTheme.overRed : LedgerTheme.planAccent(plan.accentIndex)
+                    let ratio = min(1.0, spent / max(1.0, plan.monthlyBudget))
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 7) {
+                            Text(plan.icon)
+                                .font(.system(size: 15))
+                                .frame(width: 28, height: 28)
+                                .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            Text(plan.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(LedgerTheme.ink)
+                            if plan.excludeDailyLimit {
+                                Text("免计日限")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(accent)
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(accent.opacity(0.12), in: Capsule())
+                            }
+                            Spacer()
+                            Text("¥\(LedgerTheme.compactYuan(spent)) / ¥\(LedgerTheme.compactYuan(plan.monthlyBudget)) · \(over ? "超 ¥\(LedgerTheme.compactYuan(spent - plan.monthlyBudget))" : "剩 ¥\(LedgerTheme.compactYuan(max(0, plan.monthlyBudget - spent)))")")
+                                .font(.system(size: 11.5, weight: over ? .bold : .medium).monospacedDigit())
+                                .foregroundStyle(over ? LedgerTheme.overRed : LedgerTheme.muted)
+                        }
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(LedgerTheme.line)
+                                Capsule().fill(accent).frame(width: max(4, g.size.width * CGFloat(ratio)))
+                            }
+                        }.frame(height: 5)
+                    }
+                    .padding(10)
+                    .background((over ? LedgerTheme.overSoft.opacity(0.6) : LedgerTheme.surfaceSubtle),
+                                in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .onTapGesture(perform: onOpenPlans)
+                }
+            }
+        }
+    }
+
+    private var recordsListSection: some View {
+        let q = searchExpanded ? searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() : ""
+        let filtered = q.isEmpty ? store.records : store.records.filter { r in
+            let cat = store.category(byId: r.categoryId)?.name ?? ""
+            let pl = store.plan(byId: r.planId)?.name ?? ""
+            return "\(r.note) \(r.merchant) \(cat) \(pl)".lowercased().contains(q)
+        }
+        let cal = Calendar.current
+        let grouped = Dictionary(grouping: filtered) { cal.startOfDay(for: $0.occurredAt) }
+        let sortedDays = grouped.keys.sorted(by: >)
+
+        return VStack(alignment: .leading, spacing: 8) {
+            if filtered.isEmpty {
+                Text(q.isEmpty ? "暂无记录 · 点底部中心「＋」开始记账" : "未找到相关备注记录")
+                    .font(.system(size: 14))
+                    .foregroundStyle(LedgerTheme.muted)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 44)
+            } else {
+                ForEach(sortedDays, id: \.self) { dayStart in
+                    let items = (grouped[dayStart] ?? []).sorted { $0.occurredAt > $1.occurredAt }
+                    let dayExp = items.filter { $0.entryType == .expense }.reduce(0) { $0 + $1.amount }
+                    let dayInc = items.filter { $0.entryType == .income }.reduce(0) { $0 + $1.amount }
+                    let counted = store.dailyCountedExpense(on: dayStart)
+                    let planExcl = store.planExcludedExpense(on: dayStart)
+                    let dayOver = store.dailyLimit > 0 && counted > store.dailyLimit + 0.005
+                    let overIds = store.overDailyLimitRecordIds(on: dayStart)
+
+                    HStack(spacing: 6) {
+                        Text(dayHeaderTitle(dayStart))
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(dayOver ? LedgerTheme.overRed : LedgerTheme.muted)
+                        Spacer()
+                        if dayExp > 0.004 {
+                            Text("支 ¥\(String(format: "%.2f", dayExp))")
+                                .font(.system(size: 11.5, weight: dayOver ? .bold : .regular).monospacedDigit())
+                                .foregroundStyle(dayOver ? LedgerTheme.overRed : LedgerTheme.subtle)
+                        }
+                        if planExcl > 0.004 {
+                            Text("含计划 ¥\(LedgerTheme.compactYuan(planExcl))")
+                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(LedgerTheme.planBlue)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(LedgerTheme.planBlueSoft, in: RoundedRectangle(cornerRadius: 7))
+                        }
+                        if dayOver {
+                            Text("超额 ¥\(LedgerTheme.compactYuan(counted - store.dailyLimit))")
+                                .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                .foregroundStyle(LedgerTheme.overRed)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(LedgerTheme.overSoft, in: RoundedRectangle(cornerRadius: 7))
+                        }
+                        if dayInc > 0.004 {
+                            Text("收 +¥\(String(format: "%.2f", dayInc))")
+                                .font(.system(size: 11.5).monospacedDigit())
+                                .foregroundStyle(LedgerTheme.subtle)
+                        }
+                    }
+                    .padding(.top, 8)
+                    .padding(.horizontal, 4)
+
+                    ForEach(items) { rec in
+                        RecordFrostedCardRow(record: rec, isOver: overIds.contains(rec.id))
+                            .onTapGesture { onEditRecord(rec) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func dayHeaderTitle(_ date: Date) -> String {
+        let cal = Calendar.current
+        let m = cal.component(.month, from: date)
+        let d = cal.component(.day, from: date)
+        if cal.isDateInToday(date) { return "今天 · \(m)月\(d)日" }
+        if cal.isDateInYesterday(date) { return "昨天 · \(m)月\(d)日" }
+        let wds = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        let wd = wds[max(0, min(6, cal.component(.weekday, from: date) - 1))]
+        return "\(m)月\(d)日 · \(wd)"
+    }
 }
 
-struct CalendarTabView: View {
+struct RecordFrostedCardRow: View {
     @EnvironmentObject var store: LedgerStore
-    @State private var selectedDate = Date()
+    let record: TransactionRecord
+    let isOver: Bool
+
+    private static let timeFmt: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f
+    }()
 
     var body: some View {
-        let cal = Calendar.current
-        let dayRecords = store.records.filter { cal.isDate($0.occurredAt, inSameDayAs: selectedDate) }
-        let exp = dayRecords.filter { $0.entryType == .expense }.reduce(0) { $0 + $1.amount }
-        let counted = store.dailyCountedExpense(on: selectedDate)
-        let planExcl = store.planExcludedExpense(on: selectedDate)
-        let inc = dayRecords.filter { $0.entryType == .income }.reduce(0) { $0 + $1.amount }
-        let dayOver = store.dailyLimit > 0 && counted > store.dailyLimit + 0.005
-        let overIds = store.overDailyLimitRecordIds(on: selectedDate)
+        let cat = store.category(byId: record.categoryId)
+        let plan = store.plan(byId: record.planId)
+        let income = record.entryType == .income
+        let title = record.note.isEmpty ? (cat?.name ?? "其他") : record.note
+        let timeStr = Self.timeFmt.string(from: record.occurredAt)
 
-        NavigationStack {
-            VStack(spacing: 12) {
-                DatePicker("选择日期", selection: $selectedDate, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .padding(.horizontal)
-                HStack {
-                    Text("当日支 ¥\(String(format: "%.2f", exp))")
-                        .foregroundStyle(dayOver ? .red : .primary)
-                    if planExcl > 0.005 {
-                        Text("含计划 ¥\(String(format: "%.0f", planExcl))")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.blue)
-                    }
-                    Spacer()
-                    Text("收 +¥\(String(format: "%.2f", inc))").foregroundStyle(.teal)
-                }
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal)
-                List(dayRecords) { rec in
-                    let isOver = overIds.contains(rec.id)
-                    let plan = store.plan(byId: rec.planId)
-                    HStack {
-                        Text(store.category(byId: rec.categoryId)?.icon ?? "✨")
-                        Text(rec.note.isEmpty ? rec.merchant : rec.note)
+        FrostedGlassCard(radius: 22, isOverLimit: isOver && !income,
+                                padding: EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 16)) {
+            HStack(spacing: 12) {
+                Text(cat?.icon ?? "✨")
+                    .font(.system(size: 22))
+                    .frame(width: 46, height: 46)
+                    .background(LedgerTheme.categoryPastel(cat), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(.white, lineWidth: 0.9))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(title)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(LedgerTheme.ink)
+                            .lineLimit(1)
                         if let plan {
-                            Text("\(plan.icon) \(plan.name)").font(.caption2).foregroundStyle(.blue)
+                            Text("\(plan.icon) \(plan.name)")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(LedgerTheme.planBlue)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(LedgerTheme.planBlueSoft, in: RoundedRectangle(cornerRadius: 7))
                         }
-                        Spacer()
-                        Text((rec.entryType == .income ? "+¥" : "-¥") + String(format: "%.2f", rec.amount))
-                            .monospacedDigit()
-                            .foregroundStyle(rec.entryType == .income ? .teal : isOver ? .red : .primary)
+                        if isOver && !income {
+                            Text("超额")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(LedgerTheme.overRed)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(LedgerTheme.overSoft, in: RoundedRectangle(cornerRadius: 7))
+                        }
                     }
+                    Text("\(timeStr) · \(record.merchant) · \(record.paymentKind)")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(isOver && !income ? Color(red: 168/255, green: 88/255, blue: 82/255) : LedgerTheme.muted)
+                        .lineLimit(1)
                 }
+
+                Spacer()
+
+                StyledMoneyText(
+                    amount: record.amount,
+                    prefix: income ? "+" : "−",
+                    fontSize: 16,
+                    color: income ? LedgerTheme.green : (isOver ? LedgerTheme.overRed : LedgerTheme.ink),
+                    prefixScale: 0.78,
+                    decimalScale: 0.80
+                )
             }
-            .navigationTitle("收支日历")
         }
     }
 }
+
+// MARK: - Tab 1: 统计 (Obsidian Curve Hero + Frosted White Breakdown)
 
 struct StatsTabView: View {
     @EnvironmentObject var store: LedgerStore
+    let onOpenCalendar: () -> Void
+    let onEditRecord: (TransactionRecord) -> Void
+
     @State private var entryType: EntryType = .expense
-    @State private var expandedCategoryId: String?
+    @State private var period = 1 // 0=日 1=周 2=月 3=年
+    @State private var offsets = [0, 0, 0, 0]
+    @State private var expandedCatId: String?
 
     var body: some View {
-        let filtered = store.records.filter { $0.entryType == entryType }
-        let grouped = Dictionary(grouping: filtered, by: \.categoryId)
-        let sorted = grouped.map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }, $0.value) }
-            .sorted { $0.1 > $1.1 }
-        let total = sorted.reduce(0) { $0 + $1.1 }
-        NavigationStack {
-            VStack {
-                Picker("类型", selection: $entryType) {
-                    Text("支出").tag(EntryType.expense)
-                    Text("收入").tag(EntryType.income)
+        let range = computeRange(period: period, offset: offsets[period])
+        let inRange = store.records.filter { $0.entryType == entryType && $0.occurredAt >= range.start && $0.occurredAt < range.end }
+        let prevTotal = store.records
+            .filter { $0.entryType == entryType && $0.occurredAt >= range.prevStart && $0.occurredAt < range.start }
+            .reduce(0) { $0 + $1.amount }
+        let total = inRange.reduce(0) { $0 + $1.amount }
+        let grouped = Dictionary(grouping: inRange, by: \.categoryId)
+        let sorted = grouped.map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }, $0.value) }.sorted { $0.1 > $1.1 }
+        let slices = sorted.map { ($0.1, LedgerTheme.categoryAccent(store.category(byId: $0.0))) }
+        let curve = buildCurveSeries(inRange: inRange, start: range.start)
+        let showingInc = entryType == .income
+
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("统计").font(.system(size: 30, weight: .bold)).foregroundStyle(LedgerTheme.ink)
+                    Spacer()
+                    HStack(spacing: 2) {
+                        segButton("支出", active: entryType == .expense) { entryType = .expense; expandedCatId = nil }
+                        segButton("收入", active: entryType == .income) { entryType = .income; expandedCatId = nil }
+                    }
+                    .padding(3)
+                    .background(Color(red: 16/255, green: 44/255, blue: 32/255).opacity(0.075), in: Capsule())
+                    .frame(width: 128)
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                List {
-                    ForEach(sorted, id: \.0) { catId, sum, items in
-                        let cat = store.category(byId: catId)
-                        let pct = total > 0 ? Int((sum / total) * 100) : 0
-                        VStack(alignment: .leading, spacing: 8) {
+
+                // 日 · 周 · 月 · 年 selector
+                HStack(spacing: 2) {
+                    ForEach(Array(["日", "周", "月", "年"].enumerated()), id: \.offset) { idx, lbl in
+                        segButton(lbl, active: period == idx) {
+                            if period == idx { offsets[idx] = 0 } else { period = idx }
+                            expandedCatId = nil
+                        }
+                    }
+                }
+                .padding(3)
+                .background(Color(red: 16/255, green: 44/255, blue: 32/255).opacity(0.075), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+
+                // Pure-Black Smoked Obsidian Analytics Hero Card
+                ObsidianGlassCard(padding: EdgeInsets(top: 14, leading: 18, bottom: 14, trailing: 18)) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Button { offsets[period] -= 1; expandedCatId = nil } label: {
+                                Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                                    .frame(width: 30, height: 30).background(.white.opacity(0.11), in: Circle())
+                            }.buttonStyle(.plain)
+
                             Button {
-                                withAnimation { expandedCategoryId = expandedCategoryId == catId ? nil : catId }
+                                if offsets[period] < 0 { offsets[period] = 0 } else { onOpenCalendar() }
                             } label: {
-                                HStack {
-                                    Text(cat?.icon ?? "✨")
-                                    Text(cat?.name ?? "其他").font(.headline)
-                                    Text("\(pct)%").font(.caption).foregroundStyle(.secondary)
-                                    Spacer()
-                                    Text("¥\(String(format: "%.2f", sum))").bold().monospacedDigit()
+                                Text(range.title)
+                                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(.white.opacity(0.94))
+                                    .frame(maxWidth: .infinity)
+                            }.buttonStyle(.plain)
+
+                            Button { if offsets[period] < 0 { offsets[period] += 1; expandedCatId = nil } } label: {
+                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(offsets[period] < 0 ? 1 : 0.3))
+                                    .frame(width: 30, height: 30).background(.white.opacity(0.11), in: Circle())
+                            }.buttonStyle(.plain).disabled(offsets[period] >= 0)
+                        }
+
+                        HStack(alignment: .bottom) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("\(range.prefix)总\(showingInc ? "收入" : "支出")")
+                                    .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.72))
+                                StyledMoneyText(amount: total, fontSize: 33, color: showingInc ? LedgerTheme.mintOnDark : .white)
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text(inRange.isEmpty ? "0 笔记录" : "\(inRange.count) 笔 · 均 ¥\(LedgerTheme.compactYuan(total / Double(inRange.count)))")
+                                    .font(.system(size: 11).monospacedDigit())
+                                    .foregroundStyle(.white.opacity(0.88))
+                                    .padding(.horizontal, 10).padding(.vertical, 4)
+                                    .background(.white.opacity(0.11), in: Capsule())
+                                if !inRange.isEmpty && prevTotal > 0.01 {
+                                    let pct = ((total - prevTotal) / prevTotal) * 100
+                                    let up = pct >= 0
+                                    let tint = showingInc
+                                        ? (up ? LedgerTheme.mintOnDark : Color(red: 1, green: 0.66, blue: 0.62))
+                                        : (up ? Color(red: 1, green: 0.66, blue: 0.62) : LedgerTheme.mintOnDark)
+                                    Text("\(range.compareLabel) \(up ? "↑" : "↓")\(min(999, Int(abs(pct).rounded())))%")
+                                        .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                        .foregroundStyle(tint)
                                 }
                             }
-                            .buttonStyle(.plain)
-                            if expandedCategoryId == catId {
-                                ForEach(items) { rec in
-                                    let plan = store.plan(byId: rec.planId)
-                                    HStack {
-                                        Text(rec.note.isEmpty ? rec.merchant : rec.note)
-                                            .font(.subheadline).foregroundStyle(.secondary)
-                                        if let plan {
-                                            Text("\(plan.icon) \(plan.name)").font(.caption2).foregroundStyle(.blue)
+                        }
+
+                        SpendingCurveCanvasView(
+                            values: curve.values,
+                            labels: curve.labels,
+                            fullLabels: curve.fullLabels,
+                            defaultHighlight: curve.highlight,
+                            income: showingInc
+                        )
+                        .frame(height: 124)
+                    }
+                }
+
+                // Frosted White Breakdown Card (matches user's preference: white breakdown, black chart hero)
+                FrostedGlassCard(radius: 26) {
+                    if sorted.isEmpty {
+                        Text(showingInc ? "该时段暂无收入" : "该时段暂无支出")
+                            .font(.system(size: 14)).foregroundStyle(LedgerTheme.muted)
+                            .frame(maxWidth: .infinity).padding(.vertical, 34)
+                    } else {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text(showingInc ? "收入构成" : "支出构成")
+                                    .font(.system(size: 14, weight: .bold)).foregroundStyle(LedgerTheme.ink)
+                                Spacer()
+                                Text("点开查看明细").font(.system(size: 11.5)).foregroundStyle(LedgerTheme.subtle)
+                            }
+                            ProportionStripView(slices: slices, total: total)
+
+                            ForEach(Array(sorted.enumerated()), id: \.element.0) { idx, item in
+                                let cat = store.category(byId: item.0)
+                                let pct = total > 0 ? (item.1 / total) * 100 : 0
+                                let acc = LedgerTheme.categoryAccent(cat)
+                                let expanded = expandedCatId == item.0
+
+                                if idx > 0 { Divider().padding(.leading, 54) }
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.2)) {
+                                            expandedCatId = expanded ? nil : item.0
                                         }
-                                        Spacer()
-                                        Text("¥\(String(format: "%.2f", rec.amount))")
-                                            .font(.subheadline.monospacedDigit())
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            Text(cat?.icon ?? "✨")
+                                                .font(.system(size: 20))
+                                                .frame(width: 42, height: 42)
+                                                .background(LedgerTheme.categoryPastel(cat), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                            VStack(alignment: .leading, spacing: 7) {
+                                                HStack(spacing: 6) {
+                                                    Text(cat?.name ?? "其他").font(.system(size: 14.5, weight: .semibold)).foregroundStyle(LedgerTheme.ink)
+                                                    Text("\(item.2.count)笔")
+                                                        .font(.system(size: 10.5)).foregroundStyle(LedgerTheme.muted)
+                                                        .padding(.horizontal, 6).padding(.vertical, 1.5)
+                                                        .background(LedgerTheme.surfaceOrb, in: RoundedRectangle(cornerRadius: 7))
+                                                    Spacer()
+                                                    Text(String(format: "%.1f%%", pct)).font(.system(size: 11.5).monospacedDigit()).foregroundStyle(LedgerTheme.subtle)
+                                                    Text("¥\(String(format: "%.2f", item.1))").font(.system(size: 14.5, weight: .bold).monospacedDigit()).foregroundStyle(LedgerTheme.ink)
+                                                    Image(systemName: "chevron.down")
+                                                        .font(.system(size: 11, weight: .semibold))
+                                                        .foregroundStyle(LedgerTheme.subtle)
+                                                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                                                }
+                                                GeometryReader { g in
+                                                    ZStack(alignment: .leading) {
+                                                        Capsule().fill(LedgerTheme.line)
+                                                        Capsule().fill(acc).frame(width: max(6, g.size.width * CGFloat(pct / 100)))
+                                                    }
+                                                }.frame(height: 6)
+                                            }
+                                        }
+                                    }.buttonStyle(.plain)
+
+                                    if expanded {
+                                        VStack(spacing: 0) {
+                                            ForEach(item.2.sorted { $0.occurredAt > $1.occurredAt }) { rec in
+                                                let p = store.plan(byId: rec.planId)
+                                                Button { onEditRecord(rec) } label: {
+                                                    HStack {
+                                                        VStack(alignment: .leading, spacing: 2) {
+                                                            HStack(spacing: 5) {
+                                                                Text(rec.note.isEmpty ? rec.merchant : rec.note)
+                                                                    .font(.system(size: 13.5, weight: .semibold)).foregroundStyle(LedgerTheme.ink)
+                                                                if let p {
+                                                                    Text("\(p.icon) \(p.name)")
+                                                                        .font(.system(size: 10, weight: .semibold))
+                                                                        .foregroundStyle(LedgerTheme.planBlue)
+                                                                        .padding(.horizontal, 5).padding(.vertical, 1.5)
+                                                                        .background(LedgerTheme.planBlueSoft, in: RoundedRectangle(cornerRadius: 6))
+                                                                }
+                                                            }
+                                                            Text(rec.merchant).font(.system(size: 11)).foregroundStyle(LedgerTheme.muted)
+                                                        }
+                                                        Spacer()
+                                                        Text("¥\(String(format: "%.2f", rec.amount))")
+                                                            .font(.system(size: 13.5, weight: .bold).monospacedDigit()).foregroundStyle(LedgerTheme.ink)
+                                                    }
+                                                    .padding(.vertical, 8)
+                                                }.buttonStyle(.plain)
+                                            }
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .background(LedgerTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                        .padding(.leading, 54)
                                     }
-                                    .padding(.leading, 28)
                                 }
+                                .padding(.vertical, 4)
                             }
                         }
                     }
                 }
             }
-            .navigationTitle("分类统计")
+            .padding(.horizontal, 18)
+            .padding(.top, 14)
+            .padding(.bottom, 110)
+        }
+    }
+
+    private func segButton(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: active ? .bold : .medium))
+                .foregroundStyle(active ? LedgerTheme.ink : LedgerTheme.muted)
+                .frame(maxWidth: .infinity).frame(height: 32)
+                .background(active ? Color.white : Color.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .shadow(color: active ? Color.black.opacity(0.06) : .clear, radius: 5, y: 2)
+        }.buttonStyle(.plain)
+    }
+
+    private struct PeriodRange {
+        let start: Date
+        let end: Date
+        let prevStart: Date
+        let title: String
+        let prefix: String
+        let compareLabel: String
+    }
+
+    private func computeRange(period: Int, offset: Int) -> PeriodRange {
+        let cal = Calendar.current
+        let now = Date()
+        if period == 0 {
+            let s = cal.date(byAdding: .day, value: offset, to: cal.startOfDay(for: now))!
+            let e = cal.date(byAdding: .day, value: 1, to: s)!
+            let ps = cal.date(byAdding: .day, value: -1, to: s)!
+            let m = cal.component(.month, from: s), d = cal.component(.day, from: s)
+            let pfx = offset == 0 ? "今日" : offset == -1 ? "昨日" : "\(m)月\(d)日"
+            return PeriodRange(start: s, end: e, prevStart: ps, title: "\(pfx) · \(m)月\(d)日", prefix: pfx, compareLabel: "较昨日")
+        } else if period == 1 {
+            let todayStart = cal.startOfDay(for: now)
+            let wd = (cal.component(.weekday, from: todayStart) + 5) % 7
+            let s = cal.date(byAdding: .day, value: -wd + offset * 7, to: todayStart)!
+            let e = cal.date(byAdding: .day, value: 7, to: s)!
+            let ps = cal.date(byAdding: .day, value: -7, to: s)!
+            let eDisp = cal.date(byAdding: .day, value: 6, to: s)!
+            let pfx = offset == 0 ? "本周" : offset == -1 ? "上周" : "当周"
+            return PeriodRange(start: s, end: e, prevStart: ps,
+                               title: "\(pfx) · \(cal.component(.month, from: s))月\(cal.component(.day, from: s))日 – \(cal.component(.month, from: eDisp))月\(cal.component(.day, from: eDisp))日",
+                               prefix: pfx, compareLabel: "较上周")
+        } else if period == 2 {
+            let comps = cal.dateComponents([.year, .month], from: now)
+            let base = cal.date(from: comps)!
+            let s = cal.date(byAdding: .month, value: offset, to: base)!
+            let e = cal.date(byAdding: .month, value: 1, to: s)!
+            let ps = cal.date(byAdding: .month, value: -1, to: s)!
+            let y = cal.component(.year, from: s), m = cal.component(.month, from: s)
+            return PeriodRange(start: s, end: e, prevStart: ps,
+                               title: "\(offset == 0 ? "本月 · " : "")\(y)年\(m)月",
+                               prefix: offset == 0 ? "本月" : "\(m)月", compareLabel: "较上月")
+        } else {
+            let y = cal.component(.year, from: now) + offset
+            let s = cal.date(from: DateComponents(year: y, month: 1, day: 1))!
+            let e = cal.date(from: DateComponents(year: y + 1, month: 1, day: 1))!
+            let ps = cal.date(from: DateComponents(year: y - 1, month: 1, day: 1))!
+            return PeriodRange(start: s, end: e, prevStart: ps,
+                               title: "\(offset == 0 ? "今年 · " : "")\(y)年",
+                               prefix: offset == 0 ? "今年" : "\(y)年", compareLabel: "较上年")
+        }
+    }
+
+    private func buildCurveSeries(inRange: [TransactionRecord], start: Date) -> (values: [Double], labels: [String], fullLabels: [String], highlight: Int) {
+        let cal = Calendar.current
+        if period == 0 {
+            var vals = [Double](repeating: 0, count: 6)
+            for r in inRange { vals[min(5, cal.component(.hour, from: r.occurredAt) / 4)] += r.amount }
+            return (vals, ["0点", "4点", "8点", "12点", "16点", "20点"], ["凌晨", "清晨", "上午", "午间", "下午", "晚间"], -1)
+        } else if period == 1 {
+            var vals = [Double](repeating: 0, count: 7)
+            var hl = -1
+            for i in 0..<7 {
+                let d = cal.date(byAdding: .day, value: i, to: start)!
+                if cal.isDateInToday(d) { hl = i }
+                vals[i] = inRange.filter { cal.isDate($0.occurredAt, inSameDayAs: d) }.reduce(0) { $0 + $1.amount }
+            }
+            return (vals, ["一", "二", "三", "四", "五", "六", "日"], ["周一", "周二", "周三", "周四", "周五", "周六", "周日"], hl)
+        } else if period == 2 {
+            let dim = cal.range(of: .day, in: .month, for: start)?.count ?? 30
+            let m = cal.component(.month, from: start)
+            var vals = [Double](repeating: 0, count: dim)
+            var lbls = [String](repeating: "", count: dim)
+            var fulls = [String](repeating: "", count: dim)
+            for i in 0..<dim {
+                let day = i + 1
+                fulls[i] = "\(m)月\(day)日"
+                lbls[i] = (day == 1 || day == 8 || day == 15 || day == 22 || day == dim) ? "\(day)日" : ""
+                let d = cal.date(byAdding: .day, value: i, to: start)!
+                vals[i] = inRange.filter { cal.isDate($0.occurredAt, inSameDayAs: d) }.reduce(0) { $0 + $1.amount }
+            }
+            return (vals, lbls, fulls, -1)
+        } else {
+            var vals = [Double](repeating: 0, count: 12)
+            for r in inRange { vals[max(0, min(11, cal.component(.month, from: r.occurredAt) - 1))] += r.amount }
+            let lbls = (0..<12).map { [0, 2, 4, 6, 8, 11].contains($0) ? "\($0 + 1)月" : "" }
+            let fulls = (0..<12).map { "\($0 + 1)月" }
+            let hl = offsets[3] == 0 ? cal.component(.month, from: Date()) - 1 : -1
+            return (vals, lbls, fulls, hl)
         }
     }
 }
 
-struct ShortcutsSetupView: View {
+// MARK: - Tab 2: 日历 (Forest-Obsidian Hero + 7-Column Frosted Calendar Grid)
+
+struct CalendarTabView: View {
     @EnvironmentObject var store: LedgerStore
-    @Binding var showPlans: Bool
-    @Binding var showDailyLimit: Bool
+    let onEditRecord: (TransactionRecord) -> Void
+    let onAddForDate: (Date) -> Void
+
+    @State private var displayedMonth: Date = Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: Date()))!
+    @State private var selectedDay: Int = Calendar.current.component(.day, from: Date())
+
+    private struct DayInfo {
+        let exp: Double
+        let inc: Double
+        let counted: Double
+        let plan: Double
+        let items: [TransactionRecord]
+    }
+
+    private struct MonthCalc {
+        let dayTotals: [Int: DayInfo]
+        let spendingDays: Int
+        let peakDay: Int
+        let avgExp: Double
+    }
+
+    private func computeMonthCalc(year: Int, month: Int, daysInMonth: Int,
+                                  monthRecs: [TransactionRecord], monthExp: Double) -> MonthCalc {
+        let cal = Calendar.current
+        var dayTotals: [Int: DayInfo] = [:]
+        var spendingDays = 0
+        var peakDay = 0
+        var peakAmt = 0.0
+        for d in 1...daysInMonth {
+            let dt = cal.date(from: DateComponents(year: year, month: month, day: d))!
+            let items = monthRecs.filter { cal.component(.day, from: $0.occurredAt) == d }.sorted { $0.occurredAt > $1.occurredAt }
+            let exp = items.filter { $0.entryType == .expense }.reduce(0) { $0 + $1.amount }
+            let inc = items.filter { $0.entryType == .income }.reduce(0) { $0 + $1.amount }
+            let counted = store.dailyCountedExpense(on: dt)
+            let plan = store.planExcludedExpense(on: dt)
+            if exp > 0.004 {
+                spendingDays += 1
+                if exp > peakAmt { peakAmt = exp; peakDay = d }
+            }
+            dayTotals[d] = DayInfo(exp: exp, inc: inc, counted: counted, plan: plan, items: items)
+        }
+        let avgExp = spendingDays > 0 ? monthExp / Double(spendingDays) : 0
+        return MonthCalc(dayTotals: dayTotals, spendingDays: spendingDays, peakDay: peakDay, avgExp: avgExp)
+    }
+
+    var body: some View {
+        let cal = Calendar.current
+        let year = cal.component(.year, from: displayedMonth)
+        let month = cal.component(.month, from: displayedMonth)
+        let daysInMonth = cal.range(of: .day, in: .month, for: displayedMonth)?.count ?? 30
+        let safeDay = max(1, min(daysInMonth, selectedDay))
+        let firstWdMon = (cal.component(.weekday, from: displayedMonth) + 5) % 7
+        let now = Date()
+        let isTodayMonth = cal.component(.year, from: now) == year && cal.component(.month, from: now) == month
+        let todayDay = isTodayMonth ? cal.component(.day, from: now) : -1
+        let isTodaySelected = isTodayMonth && safeDay == todayDay
+
+        let monthRecs = store.records.filter { cal.component(.year, from: $0.occurredAt) == year && cal.component(.month, from: $0.occurredAt) == month }
+        let monthExp = monthRecs.filter { $0.entryType == .expense }.reduce(0) { $0 + $1.amount }
+        let monthInc = monthRecs.filter { $0.entryType == .income }.reduce(0) { $0 + $1.amount }
+        let balance = monthInc - monthExp
+
+        let calc = computeMonthCalc(year: year, month: month, daysInMonth: daysInMonth, monthRecs: monthRecs, monthExp: monthExp)
+        let dayTotals = calc.dayTotals
+        let spendingDays = calc.spendingDays
+        let peakDay = calc.peakDay
+        let avgExp = calc.avgExp
+        let selDate = cal.date(from: DateComponents(year: year, month: month, day: safeDay))!
+        let selInfo = dayTotals[safeDay] ?? DayInfo(exp: 0, inc: 0, counted: 0, plan: 0, items: [])
+        let selOver = store.dailyLimit > 0 && selInfo.counted > store.dailyLimit + 0.005
+        let selOverIds = store.overDailyLimitRecordIds(on: selDate)
+        let wds = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        let selWd = wds[max(0, min(6, cal.component(.weekday, from: selDate) - 1))]
+
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("账单日历").font(.system(size: 30, weight: .bold)).foregroundStyle(LedgerTheme.ink)
+                    Spacer()
+                    if !isTodaySelected {
+                        Button("回到今天") {
+                            displayedMonth = cal.date(from: cal.dateComponents([.year, .month], from: now))!
+                            selectedDay = cal.component(.day, from: now)
+                        }
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(LedgerTheme.green)
+                        .padding(.horizontal, 12).frame(height: 34)
+                        .background(LedgerTheme.greenSoft, in: Capsule())
+                    }
+                }
+
+                ForestObsidianHeroCard {
+                    VStack(spacing: 11) {
+                        HStack {
+                            Button { shiftMonth(-1) } label: {
+                                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                                    .frame(width: 34, height: 34).background(.white.opacity(0.12), in: Circle())
+                            }.buttonStyle(.plain)
+                            Text("\(year)年\(month)月")
+                                .font(.system(size: 16.5, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                            Button { shiftMonth(1) } label: {
+                                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                                    .frame(width: 34, height: 34).background(.white.opacity(0.12), in: Circle())
+                            }.buttonStyle(.plain)
+                        }
+                        HStack(spacing: 7) {
+                            calKpi("月支出", "¥\(String(format: "%.2f", monthExp))", .white)
+                            calKpi("月收入", "+¥\(String(format: "%.2f", monthInc))", LedgerTheme.mintOnDark)
+                            let balSign = balance > 0.004 ? "+" : balance < -0.004 ? "−" : ""
+                            calKpi("月结余", "\(balSign)¥\(String(format: "%.2f", abs(balance)))", Color(red: 224/255, green: 236/255, blue: 230/255))
+                        }
+                        HStack {
+                            Text(monthRecs.isEmpty ? "本月暂无记账记录" : spendingDays == 0 ? "本月共 \(monthRecs.count) 笔收入" : "消费 \(spendingDays) 天 · 日均 ¥\(String(format: "%.2f", avgExp))")
+                                .font(.system(size: 11.5).monospacedDigit()).foregroundStyle(.white.opacity(0.80))
+                            Spacer()
+                            if peakDay > 0 {
+                                Button { selectedDay = peakDay } label: {
+                                    Text("峰值 \(peakDay)日 ›")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(Color(red: 244/255, green: 209/255, blue: 152/255))
+                                        .padding(.horizontal, 9).padding(.vertical, 4)
+                                        .background(.white.opacity(0.12), in: Capsule())
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+
+                FrostedGlassCard(padding: EdgeInsets(top: 10, leading: 8, bottom: 9, trailing: 8)) {
+                    VStack(spacing: 5) {
+                        HStack(spacing: 3) {
+                            ForEach(Array(["一", "二", "三", "四", "五", "六", "日"].enumerated()), id: \.offset) { idx, w in
+                                Text(w)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(idx >= 5 ? LedgerTheme.subtle : LedgerTheme.muted)
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 7), spacing: 3) {
+                            ForEach(0..<firstWdMon, id: \.self) { _ in Color.clear.frame(height: 48) }
+                            ForEach(1...daysInMonth, id: \.self) { d in
+                                let info = dayTotals[d] ?? DayInfo(exp: 0, inc: 0, counted: 0, plan: 0, items: [])
+                                let selected = d == safeDay
+                                let isToday = d == todayDay
+                                let over = store.dailyLimit > 0 && info.counted > store.dailyLimit + 0.005
+                                let hasRec = !info.items.isEmpty
+                                let incOnly = info.exp <= 0.004 && info.inc > 0.004
+                                Button { selectedDay = d } label: {
+                                    VStack(spacing: 1.5) {
+                                        Text("\(d)")
+                                            .font(.system(size: 13.5, weight: (selected || isToday || over) ? .bold : .medium).monospacedDigit())
+                                            .foregroundStyle(selected ? .white : over ? LedgerTheme.overRed : isToday ? LedgerTheme.green : hasRec ? LedgerTheme.ink : LedgerTheme.muted)
+                                        Text(info.exp > 0.004 ? "−\(LedgerTheme.compactCell(info.exp))" : info.inc > 0.004 ? "+\(LedgerTheme.compactCell(info.inc))" : " ")
+                                            .font(.system(size: 9.2).monospacedDigit())
+                                            .foregroundStyle(selected ? (over ? LedgerTheme.overOnDark : incOnly ? LedgerTheme.mintOnDark : .white.opacity(0.88)) : over ? LedgerTheme.overRed : incOnly ? LedgerTheme.green : LedgerTheme.muted)
+                                            .lineLimit(1)
+                                        Capsule()
+                                            .fill(hasRec ? (selected ? .white.opacity(0.8) : over ? LedgerTheme.overRed : incOnly ? LedgerTheme.green : Color(red: 162/255, green: 210/255, blue: 183/255)) : .clear)
+                                            .frame(width: 12, height: 2.5)
+                                    }
+                                    .frame(maxWidth: .infinity).frame(height: 48)
+                                    .background(
+                                        selected ? LedgerTheme.heroForestTop : over ? LedgerTheme.overSoft : isToday ? LedgerTheme.greenSoft : hasRec ? LedgerTheme.surfaceSubtle : .clear,
+                                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    )
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+
+                // Selected Day Breakdown Header & Cards
+                HStack(spacing: 6) {
+                    Text("\(month)月\(safeDay)日 · \(selWd)")
+                        .font(.system(size: 16, weight: .bold)).foregroundStyle(LedgerTheme.ink)
+                    if isTodaySelected {
+                        Text("今天").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(LedgerTheme.green)
+                            .padding(.horizontal, 7).padding(.vertical, 2).background(LedgerTheme.greenSoft, in: RoundedRectangle(cornerRadius: 7))
+                    }
+                    Spacer()
+                    if selInfo.exp > 0.004 {
+                        Text("支 ¥\(String(format: "%.2f", selInfo.exp))")
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(selOver ? LedgerTheme.overRed : LedgerTheme.ink)
+                    }
+                    if selInfo.plan > 0.004 {
+                        Text("含计划 ¥\(LedgerTheme.compactYuan(selInfo.plan))")
+                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(LedgerTheme.planBlue)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(LedgerTheme.planBlueSoft, in: RoundedRectangle(cornerRadius: 7))
+                    }
+                }
+
+                if selInfo.items.isEmpty {
+                    FrostedGlassCard {
+                        VStack(spacing: 12) {
+                            Text("这一天没有消费或收入记录").font(.system(size: 14)).foregroundStyle(LedgerTheme.muted)
+                            Button("＋ 在 \(month)月\(safeDay)日 补记一笔") { onAddForDate(selDate) }
+                                .font(.system(size: 13, weight: .semibold)).foregroundStyle(LedgerTheme.green)
+                                .padding(.horizontal, 16).padding(.vertical, 9)
+                                .background(LedgerTheme.greenSoft, in: Capsule())
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    }
+                } else {
+                    ForEach(selInfo.items) { rec in
+                        RecordFrostedCardRow(record: rec, isOver: selOverIds.contains(rec.id))
+                            .onTapGesture { onEditRecord(rec) }
+                    }
+                    Button("＋ 在 \(month)月\(safeDay)日 再记一笔") { onAddForDate(selDate) }
+                        .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(LedgerTheme.muted)
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 14)
+            .padding(.bottom, 110)
+        }
+    }
+
+    private func calKpi(_ cap: String, _ val: String, _ color: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(cap).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.68))
+            Text(val).font(.system(size: 13.5, weight: .semibold).monospacedDigit()).foregroundStyle(color).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 9).padding(.horizontal, 5)
+        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+    }
+
+    private func shiftMonth(_ delta: Int) {
+        if let next = Calendar.current.date(byAdding: .month, value: delta, to: displayedMonth) {
+            displayedMonth = next
+            selectedDay = 1
+        }
+    }
+}
+
+// MARK: - Tab 3: 设置 (Frosted Settings + Obsidian Card Demo + Shortcuts Guide)
+
+struct SettingsTabView: View {
+    @EnvironmentObject var store: LedgerStore
+    let onOpenPlans: () -> Void
+    let onOpenDailyLimit: () -> Void
+    let onOpenMonthlyBudget: () -> Void
     @State private var testInput = "支付宝碰一下支付成功\n当当网\n-128.00\n已优惠 ¥5.00\n完成"
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("设置").font(.system(size: 30, weight: .bold)).foregroundStyle(LedgerTheme.ink)
+
+                FrostedGlassCard(padding: EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16)) {
+                    VStack(spacing: 0) {
+                        settingsRow(icon: "📌", bg: LedgerTheme.planBlueSoft, title: "专项计划预算",
+                                    sub: "买书、AI 等另立月预算，免计每日上限",
+                                    badge: store.plans.isEmpty ? "去添加" : "\(store.plans.count) 项",
+                                    badgeColor: LedgerTheme.planBlue, action: onOpenPlans)
+                        Divider()
+                        settingsRow(icon: "🎯", bg: LedgerTheme.overSoft, title: "每日花销上限",
+                                    sub: "超出后当日日常消费自动标红提醒",
+                                    badge: store.dailyLimit > 0 ? "¥\(LedgerTheme.compactYuan(store.dailyLimit))/天" : "未设置",
+                                    badgeColor: store.dailyLimit > 0 ? LedgerTheme.overRed : LedgerTheme.muted, action: onOpenDailyLimit)
+                        Divider()
+                        settingsRow(icon: "💰", bg: LedgerTheme.greenSoft, title: "月度总支出预算",
+                                    sub: "首页黑曜石卡实时核算剩余与日均可用",
+                                    badge: store.monthlyBudget > 0 ? "¥\(LedgerTheme.compactYuan(store.monthlyBudget))/月" : "未设置",
+                                    badgeColor: store.monthlyBudget > 0 ? LedgerTheme.green : LedgerTheme.muted, action: onOpenMonthlyBudget)
+                    }
+                }
+
+                FrostedGlassCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("黑曜石记账卡 · 现场体验").font(.system(size: 15, weight: .bold)).foregroundStyle(LedgerTheme.ink)
+                            Spacer()
+                            Text("1:1 音效与动效").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(LedgerTheme.green)
+                                .padding(.horizontal, 8).padding(.vertical, 3).background(LedgerTheme.greenSoft, in: Capsule())
+                        }
+                        TextEditor(text: $testInput)
+                            .font(.system(size: 13))
+                            .frame(height: 82)
+                            .padding(6)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(LedgerTheme.line, lineWidth: 1))
+                        Button {
+                            if let parsed = PaymentTextParser.parse(testInput) {
+                                store.pendingCapture = parsed
+                            }
+                        } label: {
+                            Text("弹出黑曜石记账卡")
+                                .font(.system(size: 14.5, weight: .semibold)).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity).frame(height: 44)
+                                .background(LinearGradient(colors: [Color(red: 24/255, green: 54/255, blue: 42/255), Color(red: 14/255, green: 34/255, blue: 26/255)],
+                                                           startPoint: .top, endPoint: .bottom), in: Capsule())
+                        }.buttonStyle(.plain)
+                    }
+                }
+
+                FrostedGlassCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("iPhone 轻点背面自动记账（30 秒配置）")
+                            .font(.system(size: 15, weight: .bold)).foregroundStyle(LedgerTheme.ink)
+                        Text("1. 打开系统「快捷指令」→ 新建指令：截屏 → 从图像中提取文本 → 运行「轻记：自动识别并记账」")
+                            .font(.system(size: 12.5)).foregroundStyle(LedgerTheme.muted)
+                        Text("2. 前往 设置 › 辅助功能 › 触控 › 轻点背面 › 轻点两下 → 绑定该快捷指令")
+                            .font(.system(size: 12.5)).foregroundStyle(LedgerTheme.muted)
+                        Text("3. 付款后轻敲手机背面两下，立刻弹出黑曜石记账卡并自动匹配专项计划")
+                            .font(.system(size: 12.5)).foregroundStyle(LedgerTheme.muted)
+                    }
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 14)
+            .padding(.bottom, 110)
+        }
+    }
+
+    private func settingsRow(icon: String, bg: Color, title: String, sub: String,
+                             badge: String, badgeColor: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(icon).font(.system(size: 18))
+                    .frame(width: 36, height: 36).background(bg, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(LedgerTheme.ink)
+                    Text(sub).font(.system(size: 11.5)).foregroundStyle(LedgerTheme.muted)
+                }
+                Spacer()
+                Text(badge).font(.system(size: 12.5, weight: .semibold).monospacedDigit()).foregroundStyle(badgeColor)
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(LedgerTheme.subtle)
+            }
+            .padding(.vertical, 12)
+        }.buttonStyle(.plain)
+    }
+}
+
+// MARK: - 2-Stage Manual Entry Sheet (1:1 Android ManualEntryDialog)
+
+struct ManualEntrySheet: View {
+    @EnvironmentObject var store: LedgerStore
+    @Environment(\.dismiss) var dismiss
+    let initialDate: Date
+
+    @State private var entryType: EntryType = .expense
+    @State private var occurredAt: Date = Date()
+    @State private var stage = 1
+    @State private var selectedCat: LedgerCategory?
+    @State private var selectedPlanId: String?
+    @State private var amountText = ""
+    @State private var note = ""
+
+    var body: some View {
+        let isInc = entryType == .income
+        let cats = store.categories(for: entryType)
+        let pendingAmt = Double(amountText) ?? 0
+        let activePlan = isInc ? nil : store.plan(byId: selectedPlanId)
+        let dayCounted = store.dailyCountedExpense(on: occurredAt)
+        let willOverDaily = !isInc && (activePlan == nil || !activePlan!.excludeDailyLimit)
+            && store.dailyLimit > 0 && pendingAmt > 0 && (dayCounted + pendingAmt) > store.dailyLimit + 0.005
+
+        ZStack {
+            AtmosphericCanvasBackground()
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
+                    // Header
+                    HStack {
+                        Button("取消") { dismiss() }
+                            .font(.system(size: 14.5, weight: .medium)).foregroundStyle(LedgerTheme.muted)
+                        Spacer()
+                        HStack(spacing: 2) {
+                            modeBtn("支出", active: entryType == .expense) { switchMode(.expense) }
+                            modeBtn("收入", active: entryType == .income) { switchMode(.income) }
+                        }
+                        .padding(3)
+                        .background(Color(red: 16/255, green: 44/255, blue: 32/255).opacity(0.08), in: Capsule())
+                        .frame(width: 140)
+                        Spacer()
+                        DatePicker("", selection: $occurredAt, displayedComponents: .date)
+                            .labelsHidden().scaleEffect(0.85)
+                    }
+
+                    if stage == 1 {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                            ForEach(Array(cats.enumerated()), id: \.element.id) { idx, cat in
+                                Button {
+                                    LedgerEarconPlayer.shared.playSelection(index: idx)
+                                    selectedCat = cat
+                                    if !isInc {
+                                        selectedPlanId = store.matchPlan(merchant: "", note: note, categoryName: cat.name)?.id
+                                    }
+                                    withAnimation(.easeInOut(duration: 0.2)) { stage = 2 }
+                                } label: {
+                                    VStack(spacing: 6) {
+                                        Text(cat.icon).font(.system(size: 22))
+                                            .frame(width: 44, height: 44)
+                                            .background(LedgerTheme.categoryPastel(cat), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                        Text(cat.name).font(.system(size: 12, weight: .medium)).foregroundStyle(LedgerTheme.ink)
+                                    }
+                                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                                    .background(Color.white.opacity(0.85), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                        Text("轻点分类开始记账").font(.system(size: 11)).foregroundStyle(LedgerTheme.subtle)
+                    } else if let cat = selectedCat {
+                        // Selected category pill
+                        Button { withAnimation { stage = 1 } } label: {
+                            FrostedGlassCard(radius: 20, padding: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 14)) {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundStyle(LedgerTheme.muted)
+                                    Text(cat.icon).font(.system(size: 21))
+                                        .frame(width: 40, height: 40)
+                                        .background(LedgerTheme.categoryPastel(cat), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    Text(cat.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(LedgerTheme.ink)
+                                    Spacer()
+                                    Text("切换分类").font(.system(size: 11, weight: .medium)).foregroundStyle(LedgerTheme.muted)
+                                        .padding(.horizontal, 10).padding(.vertical, 4).background(LedgerTheme.surfaceOrb, in: Capsule())
+                                }
+                            }
+                        }.buttonStyle(.plain)
+
+                        // Frosted Pearl-Jade Amount Well
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("金额").font(.system(size: 11, weight: .medium)).foregroundStyle(LedgerTheme.subtle)
+                                Spacer()
+                                if let p = activePlan, p.excludeDailyLimit {
+                                    let rem = p.monthlyBudget - store.monthlySpent(for: p.id) - pendingAmt
+                                    Text(rem < -0.005 ? "\(p.icon) 超计划预算 ¥\(LedgerTheme.compactYuan(-rem))" : "\(p.icon) 免计日限 · 剩 ¥\(LedgerTheme.compactYuan(max(0, rem)))")
+                                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(rem < -0.005 ? LedgerTheme.overRed : LedgerTheme.planBlue)
+                                } else if willOverDaily {
+                                    Text("将超当日上限 ¥\(LedgerTheme.compactYuan(dayCounted + pendingAmt - store.dailyLimit))")
+                                        .font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundStyle(LedgerTheme.overRed)
+                                } else {
+                                    Text(isInc ? "收入" : "支出").font(.system(size: 11, weight: .medium)).foregroundStyle(isInc ? LedgerTheme.green : LedgerTheme.muted)
+                                }
+                            }
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text("¥").font(.system(size: 26, weight: .light))
+                                    .foregroundStyle(willOverDaily ? LedgerTheme.overRed : isInc ? LedgerTheme.green : LedgerTheme.muted)
+                                TextField("0.00", text: $amountText)
+                                    .keyboardType(.decimalPad)
+                                    .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
+                                    .foregroundStyle(willOverDaily ? LedgerTheme.overRed : isInc ? LedgerTheme.green : LedgerTheme.ink)
+                            }
+                        }
+                        .padding(16)
+                        .background(
+                            (willOverDaily ? LedgerTheme.overSoft : isInc ? LedgerTheme.greenSoft.opacity(0.75) : Color.white.opacity(0.92)),
+                            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        )
+                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .stroke(willOverDaily ? LedgerTheme.overRed.opacity(0.42) : Color.white, lineWidth: 1))
+
+                        if !isInc && !store.plans.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 7) {
+                                    planChip(title: "日常花销", active: selectedPlanId == nil, accent: LedgerTheme.heroForestTop) { selectedPlanId = nil }
+                                    ForEach(store.plans) { p in
+                                        planChip(title: "\(p.icon) \(p.name)\(p.excludeDailyLimit ? " · 免计" : "")",
+                                                 active: selectedPlanId == p.id, accent: LedgerTheme.planAccent(p.accentIndex)) {
+                                            selectedPlanId = p.id
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 7) {
+                                ForEach(LedgerTheme.quickNotes(for: cat.name, income: isInc), id: \.self) { tag in
+                                    Button(tag) { note = tag }
+                                        .font(.system(size: 12, weight: .medium)).foregroundStyle(LedgerTheme.ink)
+                                        .padding(.horizontal, 12).padding(.vertical, 6)
+                                        .background(Color.white.opacity(0.9), in: Capsule())
+                                }
+                            }
+                        }
+
+                        TextField("添加备注（选填）", text: $note)
+                            .padding(.horizontal, 15).frame(height: 46)
+                            .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                        Button {
+                            guard pendingAmt > 0 else { return }
+                            store.addRecord(amount: pendingAmt, merchant: "手动记账", note: note.trimmingCharacters(in: .whitespaces),
+                                            categoryId: cat.id, paymentKind: "手动", entryType: entryType,
+                                            occurredAt: occurredAt, planId: isInc ? nil : selectedPlanId)
+                            dismiss()
+                            store.triggerSuccessIsland()
+                        } label: {
+                            Text("完成")
+                                .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity).frame(height: 50)
+                                .background(LinearGradient(colors: [Color(red: 24/255, green: 54/255, blue: 42/255), Color(red: 14/255, green: 34/255, blue: 26/255)],
+                                                           startPoint: .top, endPoint: .bottom), in: Capsule())
+                                .opacity(pendingAmt > 0 ? 1 : 0.42)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(pendingAmt <= 0)
+                    }
+                }
+                .padding(20)
+            }
+        }
+        .onAppear { occurredAt = initialDate }
+    }
+
+    private func switchMode(_ next: EntryType) {
+        guard next != entryType else { return }
+        entryType = next
+        LedgerEarconPlayer.shared.playTypeSwitch(income: next == .income)
+        stage = 1; selectedCat = nil; selectedPlanId = nil
+    }
+
+    private func modeBtn(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 13, weight: active ? .bold : .medium))
+                .foregroundStyle(active ? LedgerTheme.ink : LedgerTheme.muted)
+                .frame(maxWidth: .infinity).frame(height: 30)
+                .background(active ? Color.white : Color.clear, in: Capsule())
+        }.buttonStyle(.plain)
+    }
+
+    private func planChip(title: String, active: Bool, accent: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: active ? .bold : .medium))
+                .foregroundStyle(active ? .white : LedgerTheme.ink)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(active ? accent : Color.white.opacity(0.9), in: Capsule())
+        }.buttonStyle(.plain)
+    }
+}
+
+// MARK: - Supporting Sheets (Budget, Limit, Plans, Record Editor)
+
+struct MonthlyBudgetSheet: View {
+    @EnvironmentObject var store: LedgerStore
+    @Environment(\.dismiss) var dismiss
+    @State private var inputText = ""
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("预算与计划") {
-                    Button { showDailyLimit = true } label: {
-                        HStack {
-                            Text("🎯 每日花销上限")
-                            Spacer()
-                            Text(store.dailyLimit > 0 ? "¥\(Int(store.dailyLimit))/天" : "未设置")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Button { showPlans = true } label: {
-                        HStack {
-                            Text("📌 专项计划预算（买书 / AI）")
-                            Spacer()
-                            Text(store.plans.isEmpty ? "去添加" : "\(store.plans.count) 项")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                Section("月度总支出预算（元）") {
+                    TextField("例如 3000（留空关闭）", text: $inputText).keyboardType(.decimalPad)
                 }
-                Section("iOS 快捷指令自动记账（30 秒配置）") {
-                    Text("1. 打开系统「快捷指令」→ 新建指令：截屏 → 从图像中提取文本 → 运行「轻记：自动识别并记账」")
-                    Text("2. 前往 设置 › 辅助功能 › 触控 › 轻点背面 › 轻点两下 → 绑定该快捷指令")
-                    Text("3. 付款后轻敲手机背面两下，立刻弹出黑曜石记账卡并自动匹配专项计划")
-                }
-                Section("立即体验卡片识别") {
-                    TextEditor(text: $testInput).frame(height: 88)
-                    Button("解析并弹出黑曜石记账卡") {
-                        if let parsed = PaymentTextParser.parse(testInput) {
-                            store.pendingCapture = parsed
-                        }
-                    }
+                Section {
+                    Text("设置后将在首页黑曜石顶卡实时显示剩余预算与每日可花额度。")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("设置与自动记账")
+            .navigationTitle("月度支出预算")
+            .onAppear { if store.monthlyBudget > 0 { inputText = String(format: "%.0f", store.monthlyBudget) } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") { store.setMonthlyBudget(Double(inputText) ?? 0); dismiss() }
+                }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+            }
         }
     }
 }
@@ -445,8 +1468,7 @@ struct DailyLimitSheet: View {
         NavigationStack {
             Form {
                 Section("每日日常花销上限（元）") {
-                    TextField("例如 100（留空关闭）", text: $inputText)
-                        .keyboardType(.decimalPad)
+                    TextField("例如 100（留空关闭）", text: $inputText).keyboardType(.decimalPad)
                 }
                 Section {
                     Text("开启「不计入每日花销上限」的专项计划消费不会触发当日超额红警，改按各计划月度预算独立核算。")
@@ -457,9 +1479,60 @@ struct DailyLimitSheet: View {
             .onAppear { if store.dailyLimit > 0 { inputText = String(format: "%.0f", store.dailyLimit) } }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        store.setDailyLimit(Double(inputText) ?? 0)
+                    Button("保存") { store.setDailyLimit(Double(inputText) ?? 0); dismiss() }
+                }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+            }
+        }
+    }
+}
+
+struct RecordEditorSheet: View {
+    @EnvironmentObject var store: LedgerStore
+    @Environment(\.dismiss) var dismiss
+    let record: TransactionRecord
+    @State private var amountText = ""
+    @State private var merchant = ""
+    @State private var note = ""
+    @State private var occurredAt = Date()
+    @State private var selectedPlanId: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("金额", text: $amountText).keyboardType(.decimalPad)
+                TextField("备注", text: $note)
+                TextField("交易方", text: $merchant)
+                DatePicker("时间", selection: $occurredAt)
+                if record.entryType == .expense && !store.plans.isEmpty {
+                    Picker("专项计划", selection: $selectedPlanId) {
+                        Text("日常花销").tag(Optional<String>.none)
+                        ForEach(store.plans) { p in
+                            Text("\(p.icon) \(p.name)").tag(Optional(p.id))
+                        }
+                    }
+                }
+                Section {
+                    Button("删除这笔记录", role: .destructive) {
+                        store.deleteRecord(id: record.id)
                         dismiss()
+                    }
+                }
+            }
+            .navigationTitle("编辑记录")
+            .onAppear {
+                amountText = String(format: "%.2f", record.amount)
+                merchant = record.merchant; note = record.note
+                occurredAt = record.occurredAt; selectedPlanId = record.planId
+            }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        if let val = Double(amountText), val > 0 {
+                            store.updateRecord(id: record.id, amount: val, merchant: merchant, note: note,
+                                               occurredAt: occurredAt, planId: selectedPlanId)
+                            dismiss()
+                        }
                     }
                 }
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -491,8 +1564,7 @@ struct BudgetPlansManagerSheet: View {
                                 HStack {
                                     Text("\(tpl.icon) \(tpl.name)")
                                     Spacer()
-                                    Text("¥\(Int(tpl.monthlyBudget))/月 · 添加")
-                                        .font(.caption).foregroundStyle(.blue)
+                                    Text("¥\(Int(tpl.monthlyBudget))/月 · 添加").font(.caption).foregroundStyle(.blue)
                                 }
                             }
                         }
@@ -587,60 +1659,6 @@ struct PlanEditorSheet: View {
                     }
                 }
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-            }
-        }
-    }
-}
-
-struct ManualQuickSheet: View {
-    @EnvironmentObject var store: LedgerStore
-    @Environment(\.dismiss) var dismiss
-    @State private var amountText = ""
-    @State private var note = ""
-    @State private var entryType: EntryType = .expense
-    @State private var categoryId = "exp_food"
-    @State private var selectedPlanId: String? = nil
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Picker("方向", selection: $entryType) {
-                    Text("支出").tag(EntryType.expense)
-                    Text("收入").tag(EntryType.income)
-                }.pickerStyle(.segmented)
-                TextField("金额", text: $amountText).keyboardType(.decimalPad)
-                TextField("备注", text: $note)
-                Picker("分类", selection: $categoryId) {
-                    ForEach(store.categories(for: entryType)) { cat in
-                        Text("\(cat.icon) \(cat.name)").tag(cat.id)
-                    }
-                }
-                if entryType == .expense && !store.plans.isEmpty {
-                    Picker("专项计划", selection: $selectedPlanId) {
-                        Text("日常花销").tag(Optional<String>.none)
-                        ForEach(store.plans) { plan in
-                            Text("\(plan.icon) \(plan.name)\(plan.excludeDailyLimit ? "（免计日限）" : "")")
-                                .tag(Optional(plan.id))
-                        }
-                    }
-                }
-            }
-            .navigationTitle("记一笔")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        if let val = Double(amountText), val > 0 {
-                            store.addRecord(amount: val, merchant: "手动记账", note: note,
-                                            categoryId: categoryId, paymentKind: "手动",
-                                            entryType: entryType,
-                                            planId: entryType == .expense ? selectedPlanId : nil)
-                            dismiss()
-                        }
-                    }
-                }
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
             }
         }
     }

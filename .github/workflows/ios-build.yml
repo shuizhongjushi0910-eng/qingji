@@ -61,25 +61,25 @@ jobs:
             CONFIGURATION_BUILD_DIR="$PWD/build"
           mkdir -p build/Payload
           cp -r build/LightLedger.app build/Payload/
-          (cd build && zip -qry LightLedger-iOS-0.28.56-unsigned.ipa Payload)
-          ls -lh build/LightLedger-iOS-0.28.56-unsigned.ipa
+          (cd build && zip -qry LightLedger-iOS-0.28.57-unsigned.ipa Payload)
+          ls -lh build/LightLedger-iOS-0.28.57-unsigned.ipa
 
       - name: Upload Downloadable .ipa Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LightLedger-iOS-0.28.56-ipa
-          path: LightLedger-iOS-Native/build/LightLedger-iOS-0.28.56-unsigned.ipa
+          name: LightLedger-iOS-0.28.57-ipa
+          path: LightLedger-iOS-Native/build/LightLedger-iOS-0.28.57-unsigned.ipa
 
-      - name: Publish .ipa to GitHub Release v0.28.56
+      - name: Publish .ipa to GitHub Release v0.28.57
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          IPA_FILE="LightLedger-iOS-Native/build/LightLedger-iOS-0.28.56-unsigned.ipa"
-          if gh release view v0.28.56 >/dev/null 2>&1; then
-            gh release upload v0.28.56 "$IPA_FILE" --clobber
+          IPA_FILE="LightLedger-iOS-Native/build/LightLedger-iOS-0.28.57-unsigned.ipa"
+          if gh release view v0.28.57 >/dev/null 2>&1; then
+            gh release upload v0.28.57 "$IPA_FILE" --clobber
           else
-            gh release create v0.28.56 "$IPA_FILE" \
-              --title "轻记 v0.28.56（计划预算版 · iOS 原生 .ipa）" \
-              --notes "轻记 iOS 原生 SwiftUI 安装包（v0.28.56，已通过 XCTest 单元测试），包含专项计划预算（买书/AI）、免计每日上限、纯黑黑曜石卡片与轻点背面快捷指令支持。可通过 AltStore / Sideloadly / TrollStore 安装到 iPhone。"
+            gh release create v0.28.57 "$IPA_FILE" \
+              --title "轻记 v0.28.57（1:1 安卓液态玻璃视觉 + 晶体音效 + 计划预算版）" \
+              --notes "轻记 iOS 原生 SwiftUI 安装包（v0.28.57，已通过 XCTest），1:1 复刻安卓植物珍珠液态玻璃、2+1+2 黑曜石悬浮「＋」球底栏、交互式趋势曲线与占比条、深林黑曜石日历、专项计划预算（买书/AI 免计日限）、1750ms 黑曜石打钩动效与 44.1 kHz 晶体音效。"
           fi

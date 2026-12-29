@@ -114,7 +114,9 @@ public final class LedgerStore: ObservableObject {
     @Published public var records: [TransactionRecord] = []
     @Published public var plans: [BudgetPlan] = []
     @Published public var dailyLimit: Double = 0
+    @Published public var monthlyBudget: Double = 0
     @Published public var pendingCapture: ParsedPayment?
+    @Published public var showingSuccessIsland: Bool = false
 
     private let saveURL: URL
 
@@ -203,6 +205,30 @@ public final class LedgerStore: ObservableObject {
     public func setDailyLimit(_ limit: Double) {
         dailyLimit = max(0, limit)
         persist()
+    }
+
+    public func setMonthlyBudget(_ budget: Double) {
+        monthlyBudget = max(0, budget)
+        persist()
+    }
+
+    public func deleteRecord(id: UUID) {
+        records.removeAll { $0.id == id }
+        persist()
+    }
+
+    public func updateRecord(id: UUID, amount: Double, merchant: String, note: String, occurredAt: Date, planId: String?) {
+        guard let idx = records.firstIndex(where: { $0.id == id }) else { return }
+        records[idx].amount = max(0.01, amount)
+        records[idx].merchant = merchant
+        records[idx].note = note
+        records[idx].occurredAt = occurredAt
+        records[idx].planId = records[idx].entryType == .income ? nil : planId
+        persist()
+    }
+
+    public func triggerSuccessIsland() {
+        showingSuccessIsland = true
     }
 
     public func guessCategoryId(for payment: ParsedPayment) -> String {
@@ -298,10 +324,11 @@ public final class LedgerStore: ObservableObject {
         let records: [TransactionRecord]
         let plans: [BudgetPlan]?
         let dailyLimit: Double?
+        let monthlyBudget: Double?
     }
 
     private func persist() {
-        let snap = Snapshot(categories: categories, records: records, plans: plans, dailyLimit: dailyLimit)
+        let snap = Snapshot(categories: categories, records: records, plans: plans, dailyLimit: dailyLimit, monthlyBudget: monthlyBudget)
         if let data = try? JSONEncoder().encode(snap) {
             try? data.write(to: saveURL, options: .atomic)
         }
@@ -314,5 +341,6 @@ public final class LedgerStore: ObservableObject {
         self.records = snap.records
         self.plans = snap.plans ?? []
         self.dailyLimit = snap.dailyLimit ?? 0
+        self.monthlyBudget = snap.monthlyBudget ?? 0
     }
 }

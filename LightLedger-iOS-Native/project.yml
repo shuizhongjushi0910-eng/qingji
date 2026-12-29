@@ -6,8 +6,8 @@ options:
   xcodeVersion: "16.0"
 settings:
   base:
-    MARKETING_VERSION: "0.28.56"
-    CURRENT_PROJECT_VERSION: 115
+    MARKETING_VERSION: "0.28.57"
+    CURRENT_PROJECT_VERSION: 116
     SWIFT_VERSION: "5.9"
 targets:
   LightLedger:
@@ -20,8 +20,8 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: 轻记
-        CFBundleShortVersionString: "0.28.56"
-        CFBundleVersion: "115"
+        CFBundleShortVersionString: "0.28.57"
+        CFBundleVersion: "116"
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true
         CFBundleURLTypes:

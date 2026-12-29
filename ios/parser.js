@@ -226,6 +226,8 @@ export function guessCategoryId(payment, categories) {
     preferred = '餐饮';
   } else if (/(滴滴|12306|携程|地铁|打车|出行)/.test(combined)) {
     preferred = '交通';
+  } else if (/(当当|书|图书|微信读书|得到|课程|多抓鱼|kindle)/.test(combined)) {
+    preferred = '学习';
   } else if (/(淘宝|京东|拼多多|得物|盒马|超市|购物)/.test(combined)) {
     preferred = '购物';
   } else if (/(红包|转账)/.test(combined)) {
