@@ -1,7 +1,7 @@
-import { parsePaymentText, guessCategoryId } from './parser.js?v=0.28.57';
-import { PLAN_PRESETS, matchPlan, computeDayLimitStatus } from './plans.js?v=0.28.57';
-import { playSelection, playTypeSwitch, playCompletion } from './earcon.js?v=0.28.57';
-import { playSuccessIsland, mountSpendingCurve, drawProportionStrip } from './fx.js?v=0.28.57';
+import { parsePaymentText, guessCategoryId } from './parser.js?v=0.28.58';
+import { PLAN_PRESETS, matchPlan, computeDayLimitStatus } from './plans.js?v=0.28.58';
+import { playSelection, playTypeSwitch, playCompletion } from './earcon.js?v=0.28.58';
+import { playSuccessIsland, mountSpendingCurve, drawProportionStrip } from './fx.js?v=0.28.58';
 
 const STORAGE_KEY = 'lightledger_ios_records_v1';
 const PLANS_KEY = 'lightledger_ios_plans_v1';
@@ -453,48 +453,51 @@ function openDailyLimitSheet() {
   });
 }
 
-// ===== Special Plans Manager / Detail / Editor Sheets =====
+// ===== Minimalist Special Plans Manager / Detail / Editor Sheets =====
+const PLAN_CURATED_ICONS = ['📚', '🤖', '✈️', '🏋️', '💻', '☕', '🎮', '🛍️'];
+const PLAN_ICON_ACCENTS = {
+  '📚': '#426ce0', '🤖': '#7c5ed6', '✈️': '#189aa8', '🏋️': '#d97a2a',
+  '💻': '#426ce0', '☕': '#d97a2a', '🎮': '#7c5ed6', '🛍️': '#d6587a'
+};
+
 function openPlansManagerSheet() {
   const existingNames = new Set(plans.map((p) => p.name));
   const presets = PLAN_PRESETS.filter((p) => !existingNames.has(p.name));
   openSheet(`
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
-      <h3 style="margin:0;font-size:19px;">专项计划预算</h3>
-      <button id="btnNewPlan" class="btn-obsidian" style="width:auto;height:34px;padding:0 14px;font-size:12.5px;">＋ 自定义</button>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+      <h3 style="margin:0;font-size:19px;">专项计划</h3>
+      <button id="btnNewPlan" class="btn-obsidian" style="width:auto;height:34px;padding:0 14px;font-size:12.5px;">＋ 添加</button>
     </div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:14px;">给买书、AI 工具等支出另立月度预算；开启「免计每日上限」后当天支付不计入日常超标。</div>
+
+    ${plans.length === 0 ? `
+      <div style="text-align:center;color:var(--muted);font-size:13px;padding:18px 8px 16px;">点下方快捷添加，或点右上角自定义</div>
+    ` : plans.map((p) => {
+      const spent = monthPlanSpent(p.id);
+      const over = spent > p.monthlyBudget + 0.005;
+      const pct = Math.min(100, Math.round((spent / Math.max(1, p.monthlyBudget)) * 100));
+      const acc = over ? 'var(--over-red)' : (p.accent || '#426ce0');
+      return `<div class="glass-card" data-edit-plan="${p.id}" style="padding:12px 14px;margin-bottom:9px;border-radius:18px;cursor:pointer;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:${over ? 'var(--over-soft)' : acc + '18'};font-size:17px;flex-shrink:0;">${p.icon}</span>
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <strong style="font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.name)}</strong>
+              ${p.excludeDailyLimit ? `<span style="font-size:10px;color:var(--subtle);font-weight:500;">免计日限</span>` : ''}
+            </div>
+          </div>
+          <span class="tnum" style="font-size:13px;font-weight:600;color:${over ? 'var(--over-red)' : 'var(--ink)'};">¥${fmtCompact(spent)} <span style="color:var(--subtle);font-weight:500;">/ ¥${fmtCompact(p.monthlyBudget)}</span></span>
+          ${chevRightSvg('#94a09a', 13)}
+        </div>
+        <div class="bar-track" style="margin-top:9px;height:4px;"><div class="bar-fill" style="width:${pct}%;background:${acc};"></div></div>
+      </div>`;
+    }).join('')}
+
     ${presets.length ? `
-      <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">一键推荐模板</div>
-      <div class="chip-scroll" style="margin-bottom:14px;">
-        ${presets.map((p) => `<button class="chip-pill add-pre" data-id="${p.id}" style="color:${p.accent};border-color:${p.accent}44;">＋ ${p.icon} ${p.name} ¥${p.monthlyBudget}</button>`).join('')}
-      </div>` : ''}
-    ${plans.length === 0 ? `<div class="glass-card" style="padding:24px;text-align:center;color:var(--muted);font-size:13px;">还没有专项计划，点上方模板 1 秒添加</div>` :
-      plans.map((p) => {
-        const spent = monthPlanSpent(p.id);
-        const over = spent > p.monthlyBudget + 0.005;
-        const pct = Math.min(100, Math.round((spent / Math.max(1, p.monthlyBudget)) * 100));
-        return `<div class="glass-card" style="padding:13px 14px;margin-bottom:9px;cursor:pointer;" data-open-plan="${p.id}">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span style="width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:${over ? 'var(--over-soft)' : p.accent + '1a'};font-size:17px;">${p.icon}</span>
-              <div>
-                <strong style="font-size:14.5px;">${escapeHtml(p.name)}</strong>${p.excludeDailyLimit ? '<span class="tag-plan" style="margin-left:6px;">免计日限</span>' : ''}
-              </div>
-            </div>
-            <div style="display:flex;gap:6px;">
-              <button class="chip-pill edit-p" data-id="${p.id}" style="padding:4px 10px;">编辑</button>
-              <button class="chip-pill del-p" data-id="${p.id}" style="padding:4px 10px;color:var(--over-red);">删除</button>
-            </div>
-          </div>
-          <div class="tnum" style="display:flex;justify-content:space-between;font-size:12px;margin-top:8px;color:${over ? 'var(--over-red)' : 'var(--muted)'};">
-            <span>本月已用 ¥${fmtCompact(spent)} / ¥${fmtCompact(p.monthlyBudget)}</span>
-            <span>${over ? '超额 ¥' + fmtCompact(spent - p.monthlyBudget) : '剩 ¥' + fmtCompact(Math.max(0, p.monthlyBudget - spent))}</span>
-          </div>
-          <div class="bar-track" style="margin-top:6px;"><div class="bar-fill" style="width:${pct}%;background:${over ? 'var(--over-red)' : p.accent};"></div></div>
-          ${p.keywords ? `<div style="font-size:11px;color:var(--subtle);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">自动关键词：${escapeHtml(p.keywords)}</div>` : ''}
-        </div>`;
-      }).join('')}
-  `, (box, close) => {
+      <div class="chip-scroll" style="margin-top:${plans.length ? 12 : 4}px;">
+        ${presets.map((p) => `<button class="chip-pill add-pre" data-id="${p.id}" style="font-size:12.5px;padding:7px 12px;">＋ ${p.icon} ${escapeHtml(p.name)}</button>`).join('')}
+      </div>
+    ` : ''}
+  `, (box) => {
     box.querySelector('#btnNewPlan').addEventListener('click', () => openPlanEditorSheet(null));
     box.querySelectorAll('.add-pre').forEach((b) => b.addEventListener('click', () => {
       const tpl = PLAN_PRESETS.find((x) => x.id === b.dataset.id);
@@ -503,20 +506,9 @@ function openPlansManagerSheet() {
         saveAll(); render(); openPlansManagerSheet();
       }
     }));
-    box.querySelectorAll('.edit-p').forEach((b) => b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openPlanEditorSheet(plans.find((x) => x.id === b.dataset.id));
-    }));
-    box.querySelectorAll('.del-p').forEach((b) => b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const id = b.dataset.id;
-      plans = plans.filter((x) => x.id !== id);
-      records.forEach((r) => { if (r.planId === id) r.planId = null; });
-      saveAll(); render(); openPlansManagerSheet();
-    }));
-    box.querySelectorAll('[data-open-plan]').forEach((el) => el.addEventListener('click', () => {
-      const p = plans.find((x) => x.id === el.dataset.openPlan);
-      if (p) openPlanDetailSheet(p);
+    box.querySelectorAll('[data-edit-plan]').forEach((el) => el.addEventListener('click', () => {
+      const p = plans.find((x) => x.id === el.dataset.editPlan);
+      if (p) openPlanEditorSheet(p);
     }));
   });
 }
@@ -528,29 +520,24 @@ function openPlanDetailSheet(plan) {
   const over = spent > plan.monthlyBudget + 0.005;
   const pct = Math.min(100, Math.round((spent / Math.max(1, plan.monthlyBudget)) * 100));
   openSheet(`
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
       <div style="display:flex;align-items:center;gap:8px;">
-        <span style="font-size:24px;">${plan.icon}</span>
-        <div>
-          <strong style="font-size:19px;">${escapeHtml(plan.name)}</strong>
-          ${plan.excludeDailyLimit ? '<span class="tag-plan" style="margin-left:6px;">免计每日上限</span>' : ''}
-        </div>
+        <span style="font-size:22px;">${plan.icon}</span>
+        <strong style="font-size:19px;">${escapeHtml(plan.name)}</strong>
+        ${plan.excludeDailyLimit ? '<span style="font-size:11px;color:var(--subtle);">免计日限</span>' : ''}
       </div>
-      <button id="pdEdit" class="chip-pill">编辑</button>
+      <button id="pdEdit" class="chip-pill" style="padding:5px 12px;">编辑</button>
     </div>
     <div class="obsidian-card" style="padding:14px 16px;margin-bottom:12px;">
       <div style="display:flex;justify-content:space-between;font-size:12px;color:rgba(210,218,228,.75);">
-        <span>本月专项已用</span>
-        <span>月预算 ¥${fmtCompact(plan.monthlyBudget)}</span>
+        <span>本月已用</span>
+        <span class="tnum">预算 ¥${fmtCompact(plan.monthlyBudget)}</span>
       </div>
       <div class="tnum" style="font-size:28px;font-weight:700;margin:6px 0 8px;color:${over ? 'var(--over-dark)' : '#fff'};">${formatMoneyHtml(spent)}</div>
       <div class="bar-track on-dark"><div class="bar-fill" style="width:${pct}%;background:${over ? 'var(--over-dark)' : 'var(--mint-dark)'};"></div></div>
-      <div class="tnum" style="font-size:11.5px;color:${over ? '#ffc2bc' : 'rgba(218,236,226,.86)'};margin-top:6px;">
-        ${over ? `已超计划预算 ¥${fmtCompact(spent - plan.monthlyBudget)}` : `剩余可用 ¥${fmtCompact(Math.max(0, plan.monthlyBudget - spent))} · 共 ${items.length} 笔`}
-      </div>
     </div>
     <div id="pdList">
-      ${items.length === 0 ? `<div style="text-align:center;color:var(--muted);font-size:13px;padding:24px 0;">本月还没有归属该计划的支出</div>` :
+      ${items.length === 0 ? `<div style="text-align:center;color:var(--muted);font-size:13px;padding:22px 0;">本月暂无该计划支出</div>` :
         items.map((r) => renderRecordCardHtml(r, null, true)).join('')}
     </div>
   `, (box) => {
@@ -560,51 +547,96 @@ function openPlanDetailSheet(plan) {
 }
 
 function openPlanEditorSheet(existing) {
-  openSheet(`
-    <h3 style="margin:0 0 12px;font-size:19px;">${existing ? '编辑专项计划' : '新建专项计划'}</h3>
-    <div style="display:grid;grid-template-columns:80px 1fr;gap:8px;">
-      <div>
-        <div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">图标</div>
-        <input id="peIcon" class="field-input" style="text-align:center;font-size:20px;" value="${existing ? escapeHtml(existing.icon) : '📚'}" />
+  let iconVal = existing ? existing.icon : '📚';
+  let nameVal = existing ? existing.name : '';
+  let budgetVal = existing ? String(existing.monthlyBudget) : '';
+  let excludeDaily = existing ? !!existing.excludeDailyLimit : true;
+  let kwVal = existing ? (existing.keywords || '') : '';
+  let showIcons = false;
+  let showAdv = false;
+
+  const { box } = openSheet('', null);
+  const paint = () => {
+    const kwCount = kwVal.split(/[,，、;\s]+/).filter(Boolean).length;
+    box.innerHTML = `
+      <div class="sheet-handle"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <h3 style="margin:0;font-size:19px;">${existing ? '编辑计划' : '新建计划'}</h3>
+        ${existing ? `<button id="peDel" style="border:none;background:transparent;color:var(--over-red);font-size:13.5px;font-weight:600;padding:4px 6px;cursor:pointer;">删除</button>` : ''}
       </div>
-      <div>
-        <div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">计划名称</div>
-        <input id="peName" class="field-input" placeholder="如 买书 / AI 工具" value="${existing ? escapeHtml(existing.name) : ''}" />
+
+      <!-- Row 1: Icon + Name -->
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:${showIcons ? 8 : 10}px;">
+        <button id="peIconBtn" style="width:48px;height:48px;border-radius:16px;border:1px solid rgba(255,255,255,.96);background:rgba(255,255,255,.92);font-size:23px;display:grid;place-items:center;cursor:pointer;flex-shrink:0;box-shadow:0 2px 10px rgba(14,42,30,.04);">${escapeHtml(iconVal)}</button>
+        <input id="peName" class="field-input" style="height:48px;font-size:15.5px;font-weight:600;" placeholder="计划名称（如 买书 / AI）" value="${escapeHtml(nameVal)}" />
       </div>
-    </div>
-    <div style="font-size:11.5px;color:var(--muted);margin:10px 0 4px;">本月预算上限（元）</div>
-    <input id="peBudget" class="field-input tnum" type="number" step="0.01" value="${existing ? existing.monthlyBudget : 300}" />
-    <label style="display:flex;align-items:center;gap:8px;margin-top:12px;padding:10px 12px;border-radius:14px;background:var(--surface-subtle);font-size:13.5px;font-weight:600;cursor:pointer;">
-      <input id="peExcl" type="checkbox" ${!existing || existing.excludeDailyLimit ? 'checked' : ''} />
-      不计入每日花销上限（另立月度预算标准）
-    </label>
-    <div style="font-size:11.5px;color:var(--muted);margin:10px 0 4px;">自动归属关键词（逗号分隔）</div>
-    <input id="peKw" class="field-input" placeholder="例如 当当,书店,OpenAI,Claude" value="${existing ? escapeHtml(existing.keywords || '') : ''}" />
-    <div style="display:flex;gap:10px;margin-top:16px;">
-      <button id="peBack" class="chip-pill" style="height:48px;padding:0 18px;">返回</button>
-      <button id="peSave" class="btn-obsidian" style="flex:1;height:48px;">保存计划</button>
-    </div>
-  `, (box) => {
+      ${showIcons ? `
+        <div class="chip-scroll" style="margin-bottom:10px;">
+          ${PLAN_CURATED_ICONS.map((ic) => `<button class="chip-pill pe-ic" data-ic="${ic}" style="font-size:19px;padding:6px 10px;${ic === iconVal ? 'border-color:var(--ink);' : ''}">${ic}</button>`).join('')}
+        </div>
+      ` : ''}
+
+      <!-- Row 2: Monthly Budget -->
+      <div class="field-input" style="height:52px;display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+        <span style="font-size:20px;font-weight:600;color:var(--muted);">¥</span>
+        <input id="peBudget" class="tnum" type="number" inputmode="decimal" step="0.01" placeholder="月度预算，如 300" value="${escapeHtml(budgetVal)}" style="flex:1;border:none;background:transparent;font-size:22px;font-weight:600;color:var(--ink);outline:none;font-family:inherit;" />
+        <span style="font-size:12px;color:var(--subtle);">/ 月</span>
+      </div>
+
+      <!-- Row 3: Minimal Toggle -->
+      <div class="glass-card" id="peToggleRow" style="display:flex;align-items:center;justify-content:space-between;padding:13px 15px;border-radius:16px;margin-bottom:10px;cursor:pointer;">
+        <span style="font-size:14.5px;font-weight:600;">不计入每日上限</span>
+        <span class="ios-switch ${excludeDaily ? 'on' : ''}"></span>
+      </div>
+
+      <!-- Optional Collapsed Keywords -->
+      <button id="peAdvBtn" style="width:100%;border:none;background:transparent;padding:6px 4px;display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:12.5px;cursor:pointer;">
+        <span>自动匹配关键词${kwCount ? ` · 已设 ${kwCount} 个` : '（选填）'}</span>
+        ${chevDownSvg('#94a09a', 13, showAdv)}
+      </button>
+      ${showAdv ? `<input id="peKw" class="field-input" style="margin-top:6px;height:42px;font-size:13.5px;" placeholder="逗号分隔，如 当当,OpenAI,Claude" value="${escapeHtml(kwVal)}" />` : ''}
+
+      <div style="display:flex;gap:10px;margin-top:16px;">
+        <button id="peBack" class="chip-pill" style="height:48px;padding:0 20px;font-size:14px;">取消</button>
+        <button id="peSave" class="btn-obsidian" style="flex:1;height:48px;">保存</button>
+      </div>
+    `;
+
+    const nameEl = box.querySelector('#peName');
+    const budgetEl = box.querySelector('#peBudget');
+    const kwEl = box.querySelector('#peKw');
+    nameEl.addEventListener('input', () => { nameVal = nameEl.value; });
+    budgetEl.addEventListener('input', () => { budgetVal = budgetEl.value; });
+    kwEl?.addEventListener('input', () => { kwVal = kwEl.value; });
+
+    box.querySelector('#peIconBtn').addEventListener('click', () => { showIcons = !showIcons; paint(); });
+    box.querySelectorAll('.pe-ic').forEach((b) => b.addEventListener('click', () => { iconVal = b.dataset.ic; showIcons = false; paint(); }));
+    box.querySelector('#peToggleRow').addEventListener('click', () => { excludeDaily = !excludeDaily; paint(); });
+    box.querySelector('#peAdvBtn').addEventListener('click', () => { showAdv = !showAdv; paint(); });
     box.querySelector('#peBack').addEventListener('click', openPlansManagerSheet);
+    box.querySelector('#peDel')?.addEventListener('click', () => {
+      plans = plans.filter((x) => x.id !== existing.id);
+      records.forEach((r) => { if (r.planId === existing.id) r.planId = null; });
+      saveAll(); render(); openPlansManagerSheet();
+    });
     box.querySelector('#peSave').addEventListener('click', () => {
-      const name = box.querySelector('#peName').value.trim();
-      const budget = Number(box.querySelector('#peBudget').value);
+      const name = nameVal.trim();
+      const budget = Number(budgetVal);
       if (!name || !Number.isFinite(budget) || budget <= 0) return alert('请填写计划名称与大于 0 的月预算');
-      const icon = box.querySelector('#peIcon').value.trim() || '📌';
-      const excludeDailyLimit = box.querySelector('#peExcl').checked;
-      const keywords = box.querySelector('#peKw').value.trim();
+      const icon = iconVal || '📌';
+      const accent = PLAN_ICON_ACCENTS[icon] || '#426ce0';
       if (existing) {
-        Object.assign(existing, { name, icon, monthlyBudget: budget, excludeDailyLimit, keywords });
+        Object.assign(existing, { name, icon, monthlyBudget: budget, excludeDailyLimit: excludeDaily, keywords: kwVal.trim(), accent });
       } else {
-        const accents = ['#426ce0', '#7c5ed6', '#189aa8', '#d97a2a', '#d6587a', '#1c945e'];
         plans.push({
           id: `plan_${Date.now()}`, name, icon, monthlyBudget: budget,
-          excludeDailyLimit, keywords, accent: accents[plans.length % accents.length]
+          excludeDailyLimit: excludeDaily, keywords: kwVal.trim(), accent
         });
       }
       saveAll(); render(); openPlansManagerSheet();
     });
-  });
+  };
+  paint();
 }
 
 // ===== 2-Stage ManualEntryDialog (Exact Android Flow: Category First -> Frosted Amount Well + Plans + Quick Notes) =====

@@ -1,13 +1,13 @@
-const CACHE_NAME = 'lightledger-ios-pwa-v0.28.57-r2';
+const CACHE_NAME = 'lightledger-ios-pwa-v0.28.58';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=0.28.57',
-  './app.js?v=0.28.57',
-  './earcon.js?v=0.28.57',
-  './fx.js?v=0.28.57',
-  './parser.js?v=0.28.57',
-  './plans.js?v=0.28.57',
+  './styles.css?v=0.28.58',
+  './app.js?v=0.28.58',
+  './earcon.js?v=0.28.58',
+  './fx.js?v=0.28.58',
+  './parser.js?v=0.28.58',
+  './plans.js?v=0.28.58',
   './manifest.webmanifest',
   './icon.svg',
   './icon-180.png',
@@ -28,7 +28,6 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first so users always get fresh releases immediately online, with full offline fallback
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(

@@ -1548,68 +1548,123 @@ struct BudgetPlansManagerSheet: View {
     @State private var showEditor = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                let existingNames = Set(store.plans.map(\.name))
-                let templates = BudgetPlan.presets.filter { !existingNames.contains($0.name) }
-                if !templates.isEmpty {
-                    Section("一键推荐模板") {
-                        ForEach(templates) { tpl in
-                            Button {
-                                store.savePlan(BudgetPlan(
-                                    name: tpl.name, icon: tpl.icon, monthlyBudget: tpl.monthlyBudget,
-                                    excludeDailyLimit: true, keywords: tpl.keywords, accentIndex: tpl.accentIndex
-                                ))
-                            } label: {
-                                HStack {
-                                    Text("\(tpl.icon) \(tpl.name)")
-                                    Spacer()
-                                    Text("¥\(Int(tpl.monthlyBudget))/月 · 添加").font(.caption).foregroundStyle(.blue)
-                                }
-                            }
-                        }
+        let existingNames = Set(store.plans.map(\.name))
+        let templates = BudgetPlan.presets.filter { !existingNames.contains($0.name) }
+
+        ZStack {
+            AtmosphericCanvasBackground()
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("专项计划")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(LedgerTheme.ink)
+                        Spacer()
+                        Button {
+                            editingPlan = nil
+                            showEditor = true
+                        } label: {
+                            Text("＋ 添加")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14).frame(height: 34)
+                                .background(
+                                    LinearGradient(colors: [Color(red: 24/255, green: 54/255, blue: 42/255), Color(red: 14/255, green: 34/255, blue: 26/255)],
+                                                   startPoint: .top, endPoint: .bottom),
+                                    in: Capsule()
+                                )
+                        }.buttonStyle(.plain)
                     }
-                }
-                Section("我的专项计划") {
+
                     if store.plans.isEmpty {
-                        Text("点击上方模板或右上角「+」新建买书、AI 等专项预算")
-                            .font(.footnote).foregroundStyle(.secondary)
+                        Text("点下方快捷添加，或点右上角自定义")
+                            .font(.system(size: 13))
+                            .foregroundStyle(LedgerTheme.muted)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 18)
                     } else {
                         ForEach(store.plans) { plan in
                             let spent = store.monthlySpent(for: plan.id)
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text("\(plan.icon) \(plan.name)").font(.headline)
-                                    if plan.excludeDailyLimit {
-                                        Text("免计日限").font(.caption2).foregroundStyle(.blue)
+                            let over = spent > plan.monthlyBudget + 0.005
+                            let accent = over ? LedgerTheme.overRed : LedgerTheme.planAccent(plan.accentIndex)
+                            let ratio = min(1.0, spent / max(1.0, plan.monthlyBudget))
+
+                            Button {
+                                editingPlan = plan
+                                showEditor = true
+                            } label: {
+                                FrostedGlassCard(radius: 18, isOverLimit: over,
+                                                 padding: EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14)) {
+                                    VStack(spacing: 9) {
+                                        HStack(spacing: 10) {
+                                            Text(plan.icon)
+                                                .font(.system(size: 17))
+                                                .frame(width: 34, height: 34)
+                                                .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                            HStack(spacing: 6) {
+                                                Text(plan.name)
+                                                    .font(.system(size: 14.5, weight: .semibold))
+                                                    .foregroundStyle(LedgerTheme.ink)
+                                                    .lineLimit(1)
+                                                if plan.excludeDailyLimit {
+                                                    Text("免计日限")
+                                                        .font(.system(size: 10, weight: .medium))
+                                                        .foregroundStyle(LedgerTheme.subtle)
+                                                }
+                                            }
+                                            Spacer()
+                                            HStack(spacing: 2) {
+                                                Text("¥\(LedgerTheme.compactYuan(spent))")
+                                                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                                                    .foregroundStyle(over ? LedgerTheme.overRed : LedgerTheme.ink)
+                                                Text("/ ¥\(LedgerTheme.compactYuan(plan.monthlyBudget))")
+                                                    .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                                                    .foregroundStyle(LedgerTheme.subtle)
+                                            }
+                                            Image(systemName: "chevron.right")
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundStyle(LedgerTheme.subtle)
+                                        }
+                                        GeometryReader { g in
+                                            ZStack(alignment: .leading) {
+                                                Capsule().fill(LedgerTheme.line)
+                                                Capsule().fill(accent).frame(width: max(4, g.size.width * CGFloat(ratio)))
+                                            }
+                                        }.frame(height: 4)
                                     }
-                                    Spacer()
-                                    Text(String(format: "¥%.0f / ¥%.0f", spent, plan.monthlyBudget))
-                                        .font(.subheadline.monospacedDigit())
                                 }
-                                if !plan.keywords.isEmpty {
-                                    Text("自动匹配：\(plan.keywords)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                            }
-                            .contentShape(Rectangle())
-                            .onTapGesture { editingPlan = plan; showEditor = true }
-                        }
-                        .onDelete { offsets in
-                            for idx in offsets { store.deletePlan(id: store.plans[idx].id) }
+                            }.buttonStyle(.plain)
                         }
                     }
+
+                    if !templates.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(templates) { tpl in
+                                    Button {
+                                        store.savePlan(BudgetPlan(
+                                            name: tpl.name, icon: tpl.icon, monthlyBudget: tpl.monthlyBudget,
+                                            excludeDailyLimit: true, keywords: tpl.keywords, accentIndex: tpl.accentIndex
+                                        ))
+                                    } label: {
+                                        Text("＋ \(tpl.icon) \(tpl.name)")
+                                            .font(.system(size: 12.5, weight: .medium))
+                                            .foregroundStyle(LedgerTheme.ink)
+                                            .padding(.horizontal, 12).padding(.vertical, 7)
+                                            .background(Color.white.opacity(0.92), in: Capsule())
+                                            .overlay(Capsule().stroke(.white, lineWidth: 1))
+                                    }.buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .padding(.top, 4)
+                    }
                 }
+                .padding(20)
             }
-            .navigationTitle("专项计划预算")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("完成") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) {
-                    Button { editingPlan = nil; showEditor = true } label: { Image(systemName: "plus") }
-                }
-            }
-            .sheet(isPresented: $showEditor) {
-                PlanEditorSheet(existing: editingPlan).environmentObject(store)
-            }
+        }
+        .sheet(isPresented: $showEditor) {
+            PlanEditorSheet(existing: editingPlan).environmentObject(store)
         }
     }
 }
@@ -1618,47 +1673,153 @@ struct PlanEditorSheet: View {
     @EnvironmentObject var store: LedgerStore
     @Environment(\.dismiss) var dismiss
     let existing: BudgetPlan?
+
+    private static let curatedIcons = ["📚", "🤖", "✈️", "🏋️", "💻", "☕", "🎮", "🛍️"]
+
     @State private var name = ""
     @State private var icon = "📚"
-    @State private var budgetText = "300"
+    @State private var budgetText = ""
     @State private var excludeDaily = true
     @State private var keywords = ""
+    @State private var showIcons = false
+    @State private var showKeywords = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                TextField("计划名称（如 买书 / AI 工具）", text: $name)
-                TextField("图标 Emoji（如 📚 / 🤖）", text: $icon)
-                TextField("本月预算（元）", text: $budgetText).keyboardType(.decimalPad)
-                Toggle("不计入每日花销上限", isOn: $excludeDaily)
-                TextField("自动归属关键词（逗号分隔）", text: $keywords)
-            }
-            .navigationTitle(existing == nil ? "新建专项计划" : "编辑专项计划")
-            .onAppear {
-                if let p = existing {
-                    name = p.name; icon = p.icon
-                    budgetText = String(format: "%.0f", p.monthlyBudget)
-                    excludeDaily = p.excludeDailyLimit; keywords = p.keywords
-                }
-            }
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        guard !name.trimmingCharacters(in: .whitespaces).isEmpty,
-                              let b = Double(budgetText), b > 0 else { return }
-                        store.savePlan(BudgetPlan(
-                            id: existing?.id ?? UUID().uuidString,
-                            name: name.trimmingCharacters(in: .whitespaces),
-                            icon: icon.isEmpty ? "📌" : icon,
-                            monthlyBudget: b,
-                            excludeDailyLimit: excludeDaily,
-                            keywords: keywords,
-                            accentIndex: existing?.accentIndex ?? store.plans.count
-                        ))
-                        dismiss()
+        let valid = !name.trimmingCharacters(in: .whitespaces).isEmpty && (Double(budgetText) ?? 0) > 0
+        ZStack {
+            AtmosphericCanvasBackground()
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 11) {
+                    HStack {
+                        Text(existing == nil ? "新建计划" : "编辑计划")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(LedgerTheme.ink)
+                        Spacer()
+                        if let existing {
+                            Button("删除") {
+                                store.deletePlan(id: existing.id)
+                                dismiss()
+                            }
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(LedgerTheme.overRed)
+                        }
                     }
+
+                    // Row 1: Icon + Name
+                    HStack(spacing: 10) {
+                        Button { withAnimation(.easeInOut(duration: 0.16)) { showIcons.toggle() } } label: {
+                            Text(icon)
+                                .font(.system(size: 23))
+                                .frame(width: 48, height: 48)
+                                .background(Color.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }.buttonStyle(.plain)
+                        TextField("计划名称（如 买书 / AI）", text: $name)
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .padding(.horizontal, 14).frame(height: 48)
+                            .background(Color.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+
+                    if showIcons {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(Self.curatedIcons, id: \.self) { ic in
+                                    Button {
+                                        icon = ic
+                                        withAnimation { showIcons = false }
+                                    } label: {
+                                        Text(ic)
+                                            .font(.system(size: 20))
+                                            .frame(width: 40, height: 40)
+                                            .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .stroke(ic == icon ? LedgerTheme.ink : .clear, lineWidth: 1.2))
+                                    }.buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+
+                    // Row 2: Monthly Budget
+                    HStack(spacing: 8) {
+                        Text("¥").font(.system(size: 20, weight: .semibold)).foregroundStyle(LedgerTheme.muted)
+                        TextField("月度预算，如 300", text: $budgetText)
+                            .keyboardType(.decimalPad)
+                            .font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
+                        Text("/ 月").font(.system(size: 12)).foregroundStyle(LedgerTheme.subtle)
+                    }
+                    .padding(.horizontal, 15).frame(height: 52)
+                    .background(Color.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                    // Row 3: Minimal Toggle
+                    Toggle("不计入每日上限", isOn: $excludeDaily)
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .tint(LedgerTheme.green)
+                        .padding(.horizontal, 15).frame(height: 50)
+                        .background(Color.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                    // Optional Collapsed Keywords
+                    Button { withAnimation { showKeywords.toggle() } } label: {
+                        HStack {
+                            Text(keywords.trimmingCharacters(in: .whitespaces).isEmpty ? "自动匹配关键词（选填）" : "自动匹配关键词 · 已配置")
+                                .font(.system(size: 12.5)).foregroundStyle(LedgerTheme.muted)
+                            Spacer()
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(LedgerTheme.subtle)
+                                .rotationEffect(.degrees(showKeywords ? 180 : 0))
+                        }
+                        .padding(.horizontal, 4).padding(.vertical, 4)
+                    }.buttonStyle(.plain)
+
+                    if showKeywords {
+                        TextField("逗号分隔，如 当当,OpenAI,Claude", text: $keywords)
+                            .font(.system(size: 13.5))
+                            .padding(.horizontal, 14).frame(height: 44)
+                            .background(Color.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+
+                    HStack(spacing: 10) {
+                        Button("取消") { dismiss() }
+                            .font(.system(size: 14, weight: .medium)).foregroundStyle(LedgerTheme.muted)
+                            .frame(width: 78, height: 48)
+                            .background(Color.white.opacity(0.9), in: Capsule())
+                        Button {
+                            guard let b = Double(budgetText), b > 0, !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                            let idx = Self.curatedIcons.firstIndex(of: icon) ?? (existing?.accentIndex ?? store.plans.count)
+                            store.savePlan(BudgetPlan(
+                                id: existing?.id ?? UUID().uuidString,
+                                name: name.trimmingCharacters(in: .whitespaces),
+                                icon: icon.isEmpty ? "📌" : icon,
+                                monthlyBudget: b,
+                                excludeDailyLimit: excludeDaily,
+                                keywords: keywords.trimmingCharacters(in: .whitespaces),
+                                accentIndex: idx
+                            ))
+                            dismiss()
+                        } label: {
+                            Text("保存")
+                                .font(.system(size: 15.5, weight: .semibold)).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity).frame(height: 48)
+                                .background(
+                                    LinearGradient(colors: [Color(red: 24/255, green: 54/255, blue: 42/255), Color(red: 14/255, green: 34/255, blue: 26/255)],
+                                                   startPoint: .top, endPoint: .bottom),
+                                    in: Capsule()
+                                )
+                                .opacity(valid ? 1 : 0.42)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!valid)
+                    }
+                    .padding(.top, 6)
                 }
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                .padding(20)
+            }
+        }
+        .onAppear {
+            if let p = existing {
+                name = p.name; icon = p.icon
+                budgetText = LedgerTheme.compactYuan(p.monthlyBudget)
+                excludeDaily = p.excludeDailyLimit; keywords = p.keywords
             }
         }
     }
