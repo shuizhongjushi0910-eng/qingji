@@ -61,25 +61,25 @@ jobs:
             CONFIGURATION_BUILD_DIR="$PWD/build"
           mkdir -p build/Payload
           cp -r build/LightLedger.app build/Payload/
-          (cd build && zip -qry LightLedger-iOS-0.28.58-unsigned.ipa Payload)
-          ls -lh build/LightLedger-iOS-0.28.58-unsigned.ipa
+          (cd build && zip -qry LightLedger-iOS-0.28.59-unsigned.ipa Payload)
+          ls -lh build/LightLedger-iOS-0.28.59-unsigned.ipa
 
       - name: Upload Downloadable .ipa Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LightLedger-iOS-0.28.58-ipa
-          path: LightLedger-iOS-Native/build/LightLedger-iOS-0.28.58-unsigned.ipa
+          name: LightLedger-iOS-0.28.59-ipa
+          path: LightLedger-iOS-Native/build/LightLedger-iOS-0.28.59-unsigned.ipa
 
-      - name: Publish .ipa to GitHub Release v0.28.58
+      - name: Publish .ipa to GitHub Release v0.28.59
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          IPA_FILE="LightLedger-iOS-Native/build/LightLedger-iOS-0.28.58-unsigned.ipa"
-          if gh release view v0.28.58 >/dev/null 2>&1; then
-            gh release upload v0.28.58 "$IPA_FILE" --clobber
+          IPA_FILE="LightLedger-iOS-Native/build/LightLedger-iOS-0.28.59-unsigned.ipa"
+          if gh release view v0.28.59 >/dev/null 2>&1; then
+            gh release upload v0.28.59 "$IPA_FILE" --clobber
           else
-            gh release create v0.28.58 "$IPA_FILE" \
-              --title "轻记 v0.28.58（极简专项计划面板 + 1:1 安卓液态玻璃）" \
-              --notes "轻记 iOS 原生 SwiftUI 安装包（v0.28.58，已通过 XCTest），精简重做「专项计划」管理与三行编辑面板，与安卓 1:1 保持一致。"
+            gh release create v0.28.59 "$IPA_FILE" \
+              --title "轻记 v0.28.59（可折叠专项计划 + 15类图标库 + 重名智能合并）" \
+              --notes "轻记 iOS 原生 SwiftUI 安装包（v0.28.59，已通过 XCTest）：首页专项计划默认折叠不挡今日明细，编辑计划支持 15 类全量图标库与自定义表情，重名计划支持原子合并保留全部历史账单。"
           fi

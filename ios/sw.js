@@ -1,13 +1,13 @@
-const CACHE_NAME = 'lightledger-ios-pwa-v0.28.58';
+const CACHE_NAME = 'lightledger-ios-pwa-v0.28.59';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=0.28.58',
-  './app.js?v=0.28.58',
-  './earcon.js?v=0.28.58',
-  './fx.js?v=0.28.58',
-  './parser.js?v=0.28.58',
-  './plans.js?v=0.28.58',
+  './styles.css?v=0.28.59',
+  './app.js?v=0.28.59',
+  './earcon.js?v=0.28.59',
+  './fx.js?v=0.28.59',
+  './parser.js?v=0.28.59',
+  './plans.js?v=0.28.59',
   './manifest.webmanifest',
   './icon.svg',
   './icon-180.png',

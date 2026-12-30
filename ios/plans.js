@@ -40,6 +40,62 @@ export function matchPlan(plans, merchant, note, categoryName) {
   return best;
 }
 
+export function normalizePlanName(name) {
+  return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function findDuplicatePlanByName(plans, candidateName, excludeId = null) {
+  const norm = normalizePlanName(candidateName);
+  if (!norm || !Array.isArray(plans)) return null;
+  for (const p of plans) {
+    if (!p || (excludeId && p.id === excludeId)) continue;
+    if (normalizePlanName(p.name) === norm) return p;
+  }
+  return null;
+}
+
+export function mergePlanKeywords(existingKeywords, incomingKeywords) {
+  const ordered = [];
+  const seen = new Set();
+  for (const src of [existingKeywords, incomingKeywords]) {
+    for (const raw of String(src || '').split(/[,，、;；|\s]+/)) {
+      const tok = raw.trim();
+      if (!tok) continue;
+      const key = tok.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        ordered.push(tok);
+      }
+    }
+  }
+  return ordered.join(',');
+}
+
+export function findOverlappingKeywords(plans, candidateKeywords, excludeId = null) {
+  const overlaps = [];
+  if (!Array.isArray(plans) || !String(candidateKeywords || '').trim()) return overlaps;
+  const ownerByToken = new Map();
+  for (const p of plans) {
+    if (!p || (excludeId && p.id === excludeId)) continue;
+    for (const raw of String(p.keywords || '').split(/[,，、;；|\s]+/)) {
+      const tok = raw.trim().toLowerCase();
+      if (tok && !ownerByToken.has(tok)) ownerByToken.set(tok, p.name);
+    }
+  }
+  const reported = new Set();
+  for (const raw of String(candidateKeywords || '').split(/[,，、;；|\s]+/)) {
+    const tok = raw.trim();
+    if (!tok) continue;
+    const key = tok.toLowerCase();
+    const owner = ownerByToken.get(key);
+    if (owner && !reported.has(key)) {
+      reported.add(key);
+      overlaps.push(`${tok}（已在「${owner}」）`);
+    }
+  }
+  return overlaps;
+}
+
 export function computeDayLimitStatus(dayRecords, plans, dailyLimit) {
   const planMap = new Map((plans || []).map((p) => [p.id, p]));
   let totalExpense = 0;

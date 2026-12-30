@@ -106,6 +106,91 @@ public enum BudgetPlanMatcher {
         }
         return haystack.contains(token)
     }
+
+    public static func normalizeName(_ name: String) -> String {
+        let collapsed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        return collapsed.lowercased()
+    }
+
+    public static func findDuplicateByName(in plans: [BudgetPlan], candidate: String, excludingId: String? = nil) -> BudgetPlan? {
+        let norm = normalizeName(candidate)
+        guard !norm.isEmpty else { return nil }
+        return plans.first { p in
+            if let ex = excludingId, p.id == ex { return false }
+            return normalizeName(p.name) == norm
+        }
+    }
+
+    public static func mergeKeywords(_ existing: String, _ incoming: String) -> String {
+        let separators = CharacterSet(charactersIn: ",，、;；| \t\n")
+        var ordered: [String] = []
+        var seen = Set<String>()
+        for src in [existing, incoming] {
+            for raw in src.components(separatedBy: separators) {
+                let tok = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !tok.isEmpty else { continue }
+                let key = tok.lowercased()
+                if seen.insert(key).inserted {
+                    ordered.append(tok)
+                }
+            }
+        }
+        return ordered.joined(separator: ",")
+    }
+
+    public static func findOverlappingKeywords(in plans: [BudgetPlan], candidateKeywords: String, excludingId: String? = nil) -> [String] {
+        let separators = CharacterSet(charactersIn: ",，、;；| \t\n")
+        var ownerByToken: [String: String] = [:]
+        for p in plans {
+            if let ex = excludingId, p.id == ex { continue }
+            for raw in p.keywords.components(separatedBy: separators) {
+                let tok = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if !tok.isEmpty && ownerByToken[tok] == nil {
+                    ownerByToken[tok] = p.name
+                }
+            }
+        }
+        var overlaps: [String] = []
+        var reported = Set<String>()
+        for raw in candidateKeywords.components(separatedBy: separators) {
+            let tok = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !tok.isEmpty else { continue }
+            let key = tok.lowercased()
+            if let owner = ownerByToken[key], reported.insert(key).inserted {
+                overlaps.append("\(tok)（已在「\(owner)」）")
+            }
+        }
+        return overlaps
+    }
+}
+
+public struct IconCatalogGroup: Identifiable, Sendable {
+    public let id: String
+    public let title: String
+    public let icons: [String]
+}
+
+public enum IconCatalog {
+    public static let groups: [IconCatalogGroup] = [
+        IconCatalogGroup(id: "study", title: "学习成长", icons: ["📚","🎓","✏️","📖","📕","📓","📝","🖊️","🗂️","🔬","🔭","🏫","📘","📙","🗓️","✂️","🏛️","📜"]),
+        IconCatalogGroup(id: "tech", title: "数码办公", icons: ["🤖","💻","📱","🖥️","🎧","📷","📸","🎥","🎙️","🔊","🔋","📡","☁️","🔐","📎","📌","📁","🧮","🖨️","⌨️","🖱️"]),
+        IconCatalogGroup(id: "food", title: "餐饮", icons: ["☕","🍜","🍚","🍔","🍕","🥐","🍺","🍰","🥬","🍱","🍛","🍲","🍣","🍤","🍞","🍳","🍗","🥩","🥟","🥡","🦞"]),
+        IconCatalogGroup(id: "drink", title: "饮品果蔬", icons: ["🧋","🧃","🍹","🍸","🥂","🍧","🍨","🧁","🍫","🍬","🍿","🍓","🍒","🍑","🥭","🍇","🍉","🥑","🍅"]),
+        IconCatalogGroup(id: "shop", title: "购物", icons: ["🛍️","🛒","👕","👟","💄","💍","👖","👗","🧥","👠","👜","🎒","🕶️","⌚","📺","👑","☂️","👛"]),
+        IconCatalogGroup(id: "beauty", title: "美妆个护", icons: ["💅","💇","💆","🧴","🧼","🪒","🪥","🪞","🫧","💈","🎀","🧺","👓"]),
+        IconCatalogGroup(id: "trans", title: "交通", icons: ["🚕","🚇","🚌","🚄","✈️","🚲","⛽","🅿️","🚗","🛵","🚢","🚧","🏍️","🚚"]),
+        IconCatalogGroup(id: "travel", title: "旅行度假", icons: ["🧳","🗺️","🧭","🏖️","🏝️","🏔️","🏕️","⛺","🗼","🏰","🎡","🎢","⛲","🌅","🛳️","🛂","🎟️","🛎️"]),
+        IconCatalogGroup(id: "home", title: "居家", icons: ["🏠","🏨","💡","💧","🔥","🛋️","🔧","🧹","🔑","🏡","🛏️","🚿","🖼️","📦","🛠️","🪴","🧸","⏰","❄️"]),
+        IconCatalogGroup(id: "health", title: "健康医疗", icons: ["💊","🏥","🩺","🦷","🍼","💉","🌡️","⚕️","🥗","🚑","🩹","🩻","🌿","🧠"]),
+        IconCatalogGroup(id: "sport", title: "运动健身", icons: ["🏋️","🧘","💪","🏃","🏊","🚴","⚽","🏀","🏸","🎾","🏓","🎳","🥊","🎿","🏂","🏄","⛳","🧗","🏅"]),
+        IconCatalogGroup(id: "fun", title: "休闲娱乐", icons: ["🎬","🎮","🎵","🏆","🎯","🎤","🎸","🎹","🎭","🎨","🎲","🕹️","🎰","🧩","🎆","🪄","🎼"]),
+        IconCatalogGroup(id: "social", title: "社交人情", icons: ["🎁","🧧","❤️","🎂","🎈","💌","🌹","💐","💒","🎉","🫶","🙏","🤝","🍻","💝","🫂"]),
+        IconCatalogGroup(id: "life", title: "萌宠生活", icons: ["🐾","🐶","🐱","🐟","🐰","🐢","🦴","👶","👪","🌸","✨","📬","📞","📶","🍀","🌈","⚡","🔔"]),
+        IconCatalogGroup(id: "money", title: "收入理财", icons: ["💰","💵","💳","🏦","📈","💼","↙","↩️","💎","🪙","🧾","🛡️","🚀","🌟","✍️","🔄","🥇"])
+    ]
 }
 
 @MainActor
@@ -199,6 +284,27 @@ public final class LedgerStore: ObservableObject {
         for i in records.indices where records[i].planId == id {
             records[i].planId = nil
         }
+        persist()
+    }
+
+    public func mergePlan(sourceId: String?, intoTargetId targetId: String,
+                          icon: String, monthlyBudget: Double,
+                          excludeDailyLimit: Bool, mergedKeywords: String, accentIndex: Int) {
+        guard let targetIdx = plans.firstIndex(where: { $0.id == targetId }) else { return }
+        if let src = sourceId, src != targetId {
+            for i in records.indices where records[i].planId == src {
+                records[i].planId = targetId
+            }
+            plans.removeAll { $0.id == src }
+        }
+        guard let idx = plans.firstIndex(where: { $0.id == targetId }) else { return }
+        let safeIcon = icon.trimmingCharacters(in: .whitespacesAndNewlines)
+        plans[idx].icon = safeIcon.isEmpty ? "📌" : safeIcon
+        plans[idx].monthlyBudget = max(0.01, monthlyBudget)
+        plans[idx].excludeDailyLimit = excludeDailyLimit
+        plans[idx].keywords = mergedKeywords.trimmingCharacters(in: .whitespacesAndNewlines)
+        plans[idx].accentIndex = max(0, accentIndex)
+        _ = targetIdx
         persist()
     }
 

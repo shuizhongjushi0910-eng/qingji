@@ -79,4 +79,23 @@ final class PaymentTextParserTests: XCTestCase {
         XCTAssertGreaterThan(peak, 0.35)
         XCTAssertLessThanOrEqual(peak, 0.45)
     }
+
+    func testBudgetPlanDuplicateDetectionKeywordMergeAndIconCatalog() {
+        let plans = BudgetPlan.presets
+        XCTAssertEqual(BudgetPlanMatcher.normalizeName("  AI   工具 "), "ai 工具")
+        let dup = BudgetPlanMatcher.findDuplicateByName(in: plans, candidate: " ai  工具 ")
+        XCTAssertEqual(dup?.id, "preset_ai")
+        XCTAssertNil(BudgetPlanMatcher.findDuplicateByName(in: plans, candidate: "AI 工具", excludingId: "preset_ai"))
+        XCTAssertNil(BudgetPlanMatcher.findDuplicateByName(in: plans, candidate: "AI-工作"))
+
+        let merged = BudgetPlanMatcher.mergeKeywords("书,当当,Kindle", "kindle，多抓鱼, 微信读书 ,当当")
+        XCTAssertEqual(merged, "书,当当,Kindle,多抓鱼,微信读书")
+
+        let overlaps = BudgetPlanMatcher.findOverlappingKeywords(in: plans, candidateKeywords: "当当,未占用词,openai")
+        XCTAssertEqual(overlaps.count, 2)
+        XCTAssertTrue(overlaps[0].contains("买书"))
+        XCTAssertTrue(overlaps[1].contains("AI 工具"))
+        XCTAssertTrue(BudgetPlanMatcher.findOverlappingKeywords(in: plans, candidateKeywords: "当当,未占用词", excludingId: "preset_books").isEmpty)
+        XCTAssertGreaterThanOrEqual(IconCatalog.groups.count, 15)
+    }
 }

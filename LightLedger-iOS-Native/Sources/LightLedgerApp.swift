@@ -146,6 +146,7 @@ struct RecordsTabView: View {
 
     @State private var searchExpanded = false
     @State private var searchQuery = ""
+    @AppStorage("plans_card_expanded") private var plansExpanded = false
 
     var body: some View {
         let cal = Calendar.current
@@ -364,55 +365,87 @@ struct RecordsTabView: View {
     private var plansDashboardCard: some View {
         let totB = store.plans.reduce(0) { $0 + $1.monthlyBudget }
         let totS = store.plans.reduce(0) { $0 + store.monthlySpent(for: $1.id) }
-        return FrostedGlassCard {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 8) {
-                    Text("本月专项计划").font(.system(size: 14.5, weight: .bold)).foregroundStyle(LedgerTheme.ink)
-                    Text("已用 ¥\(LedgerTheme.compactYuan(totS)) / ¥\(LedgerTheme.compactYuan(totB))")
-                        .font(.system(size: 11.5).monospacedDigit()).foregroundStyle(LedgerTheme.muted)
-                    Spacer()
+        let anyOver = store.plans.contains { store.monthlySpent(for: $0.id) > $0.monthlyBudget + 0.005 }
+        return FrostedGlassCard(radius: 22, padding: EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 14)) {
+            VStack(alignment: .leading, spacing: plansExpanded ? 10 : 0) {
+                HStack(spacing: 6) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { plansExpanded.toggle() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("本月专项计划")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(LedgerTheme.ink)
+                            Text(anyOver ? "\(store.plans.count)项 · 超预算" : "\(store.plans.count)项")
+                                .font(.system(size: 10.5, weight: anyOver ? .bold : .medium))
+                                .foregroundStyle(anyOver ? LedgerTheme.overRed : LedgerTheme.muted)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(anyOver ? LedgerTheme.overSoft : LedgerTheme.surfaceSubtle, in: Capsule())
+                            Text("¥\(LedgerTheme.compactYuan(totS)) / ¥\(LedgerTheme.compactYuan(totB))")
+                                .font(.system(size: 11.5, weight: anyOver ? .bold : .medium).monospacedDigit())
+                                .foregroundStyle(anyOver ? LedgerTheme.overRed : LedgerTheme.muted)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                        }
+                        .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+
                     Button("管理", action: onOpenPlans)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(LedgerTheme.green)
-                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .padding(.horizontal, 9).padding(.vertical, 3.5)
                         .background(LedgerTheme.greenSoft, in: Capsule())
+
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { plansExpanded.toggle() }
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(LedgerTheme.muted)
+                            .rotationEffect(.degrees(plansExpanded ? 180 : 0))
+                            .frame(width: 22, height: 22)
+                    }.buttonStyle(.plain)
                 }
 
-                ForEach(store.plans) { plan in
-                    let spent = store.monthlySpent(for: plan.id)
-                    let over = spent > plan.monthlyBudget + 0.005
-                    let accent = over ? LedgerTheme.overRed : LedgerTheme.planAccent(plan.accentIndex)
-                    let ratio = min(1.0, spent / max(1.0, plan.monthlyBudget))
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack(spacing: 7) {
-                            Text(plan.icon)
-                                .font(.system(size: 15))
-                                .frame(width: 28, height: 28)
-                                .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            Text(plan.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(LedgerTheme.ink)
-                            if plan.excludeDailyLimit {
-                                Text("免计日限")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(accent)
-                                    .padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(accent.opacity(0.12), in: Capsule())
+                if plansExpanded {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(store.plans) { plan in
+                            let spent = store.monthlySpent(for: plan.id)
+                            let over = spent > plan.monthlyBudget + 0.005
+                            let accent = over ? LedgerTheme.overRed : LedgerTheme.planAccent(plan.accentIndex)
+                            let ratio = min(1.0, spent / max(1.0, plan.monthlyBudget))
+                            VStack(alignment: .leading, spacing: 7) {
+                                HStack(spacing: 7) {
+                                    Text(plan.icon)
+                                        .font(.system(size: 15))
+                                        .frame(width: 28, height: 28)
+                                        .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                    Text(plan.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(LedgerTheme.ink)
+                                    if plan.excludeDailyLimit {
+                                        Text("免计日限")
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundStyle(accent)
+                                            .padding(.horizontal, 6).padding(.vertical, 2)
+                                            .background(accent.opacity(0.12), in: Capsule())
+                                    }
+                                    Spacer()
+                                    Text("¥\(LedgerTheme.compactYuan(spent)) / ¥\(LedgerTheme.compactYuan(plan.monthlyBudget)) · \(over ? "超 ¥\(LedgerTheme.compactYuan(spent - plan.monthlyBudget))" : "剩 ¥\(LedgerTheme.compactYuan(max(0, plan.monthlyBudget - spent)))")")
+                                        .font(.system(size: 11.5, weight: over ? .bold : .medium).monospacedDigit())
+                                        .foregroundStyle(over ? LedgerTheme.overRed : LedgerTheme.muted)
+                                }
+                                GeometryReader { g in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(LedgerTheme.line)
+                                        Capsule().fill(accent).frame(width: max(4, g.size.width * CGFloat(ratio)))
+                                    }
+                                }.frame(height: 5)
                             }
-                            Spacer()
-                            Text("¥\(LedgerTheme.compactYuan(spent)) / ¥\(LedgerTheme.compactYuan(plan.monthlyBudget)) · \(over ? "超 ¥\(LedgerTheme.compactYuan(spent - plan.monthlyBudget))" : "剩 ¥\(LedgerTheme.compactYuan(max(0, plan.monthlyBudget - spent)))")")
-                                .font(.system(size: 11.5, weight: over ? .bold : .medium).monospacedDigit())
-                                .foregroundStyle(over ? LedgerTheme.overRed : LedgerTheme.muted)
+                            .padding(10)
+                            .background((over ? LedgerTheme.overSoft.opacity(0.6) : LedgerTheme.surfaceSubtle),
+                                        in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                            .onTapGesture(perform: onOpenPlans)
                         }
-                        GeometryReader { g in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(LedgerTheme.line)
-                                Capsule().fill(accent).frame(width: max(4, g.size.width * CGFloat(ratio)))
-                            }
-                        }.frame(height: 5)
                     }
-                    .padding(10)
-                    .background((over ? LedgerTheme.overSoft.opacity(0.6) : LedgerTheme.surfaceSubtle),
-                                in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                    .onTapGesture(perform: onOpenPlans)
                 }
             }
         }
@@ -1548,8 +1581,8 @@ struct BudgetPlansManagerSheet: View {
     @State private var showEditor = false
 
     var body: some View {
-        let existingNames = Set(store.plans.map(\.name))
-        let templates = BudgetPlan.presets.filter { !existingNames.contains($0.name) }
+        let existingNorm = Set(store.plans.map { BudgetPlanMatcher.normalizeName($0.name) })
+        let templates = BudgetPlan.presets.filter { !existingNorm.contains(BudgetPlanMatcher.normalizeName($0.name)) }
 
         ZStack {
             AtmosphericCanvasBackground()
@@ -1669,23 +1702,128 @@ struct BudgetPlansManagerSheet: View {
     }
 }
 
+struct IconCatalogPickerSheet: View {
+    @Binding var selectedIcon: String
+    @Environment(\.dismiss) var dismiss
+    @State private var selectedGroupIndex = 0
+    @State private var customText = ""
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 6)
+
+    var body: some View {
+        let groups = IconCatalog.groups
+        let activeGroup = groups[min(selectedGroupIndex, max(0, groups.count - 1))]
+        let cleanCurrent = selectedIcon.replacingOccurrences(of: "\u{FE0F}", with: "")
+
+        ZStack {
+            AtmosphericCanvasBackground()
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("选择图标")
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(LedgerTheme.ink)
+                    Spacer()
+                    Button("关闭") { dismiss() }
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(LedgerTheme.muted)
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(Array(groups.enumerated()), id: \.element.id) { idx, grp in
+                            let active = idx == selectedGroupIndex
+                            Button {
+                                selectedGroupIndex = idx
+                            } label: {
+                                Text(grp.title)
+                                    .font(.system(size: 12, weight: active ? .semibold : .medium))
+                                    .foregroundStyle(active ? .white : LedgerTheme.muted)
+                                    .padding(.horizontal, 11).padding(.vertical, 6)
+                                    .background(active ? LedgerTheme.green : Color.white.opacity(0.9), in: Capsule())
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                Text("\(activeGroup.title) · \(activeGroup.icons.count) 个图标")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(LedgerTheme.muted)
+
+                ScrollView(showsIndicators: false) {
+                    LazyVGrid(columns: columns, spacing: 8) {
+                        ForEach(activeGroup.icons, id: \.self) { ic in
+                            let sel = ic.replacingOccurrences(of: "\u{FE0F}", with: "") == cleanCurrent
+                            Button {
+                                selectedIcon = ic
+                                dismiss()
+                            } label: {
+                                Text(ic)
+                                    .font(.system(size: 24))
+                                    .frame(maxWidth: .infinity).frame(height: 48)
+                                    .background(sel ? LedgerTheme.greenSoft : Color.white.opacity(0.92),
+                                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .stroke(sel ? LedgerTheme.green : Color.white, lineWidth: sel ? 1.4 : 0.8))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    TextField("自定义任意表情或单字，如 🍣", text: $customText)
+                        .font(.system(size: 14))
+                        .padding(.horizontal, 12).frame(height: 42)
+                        .background(Color.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    Button("使用") {
+                        let raw = customText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !raw.isEmpty else { return }
+                        selectedIcon = String(raw.prefix(2))
+                        dismiss()
+                    }
+                    .font(.system(size: 13.5, weight: .semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 16).frame(height: 42)
+                    .background(
+                        LinearGradient(colors: [Color(red: 24/255, green: 54/255, blue: 42/255), Color(red: 14/255, green: 34/255, blue: 26/255)],
+                                       startPoint: .top, endPoint: .bottom),
+                        in: Capsule()
+                    )
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(20)
+        }
+        .onAppear {
+            if let found = IconCatalog.groups.firstIndex(where: { grp in
+                grp.icons.contains { $0.replacingOccurrences(of: "\u{FE0F}", with: "") == cleanCurrent }
+            }) {
+                selectedGroupIndex = found
+            }
+        }
+    }
+}
+
 struct PlanEditorSheet: View {
     @EnvironmentObject var store: LedgerStore
     @Environment(\.dismiss) var dismiss
     let existing: BudgetPlan?
-
-    private static let curatedIcons = ["📚", "🤖", "✈️", "🏋️", "💻", "☕", "🎮", "🛍️"]
 
     @State private var name = ""
     @State private var icon = "📚"
     @State private var budgetText = ""
     @State private var excludeDaily = true
     @State private var keywords = ""
-    @State private var showIcons = false
+    @State private var showIconPicker = false
     @State private var showKeywords = false
+    @State private var duplicateTarget: BudgetPlan?
+    @State private var showDuplicateAlert = false
 
     var body: some View {
-        let valid = !name.trimmingCharacters(in: .whitespaces).isEmpty && (Double(budgetText) ?? 0) > 0
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let valid = !trimmedName.isEmpty && (Double(budgetText) ?? 0) > 0
+        let kwOverlaps = showKeywords
+            ? BudgetPlanMatcher.findOverlappingKeywords(in: store.plans, candidateKeywords: keywords, excludingId: existing?.id)
+            : []
+
         ZStack {
             AtmosphericCanvasBackground()
             ScrollView(showsIndicators: false) {
@@ -1705,38 +1843,20 @@ struct PlanEditorSheet: View {
                         }
                     }
 
-                    // Row 1: Icon + Name
+                    // Row 1: Full Icon Catalog Orb + Name
                     HStack(spacing: 10) {
-                        Button { withAnimation(.easeInOut(duration: 0.16)) { showIcons.toggle() } } label: {
+                        Button { showIconPicker = true } label: {
                             Text(icon)
-                                .font(.system(size: 23))
-                                .frame(width: 48, height: 48)
-                                .background(Color.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .font(.system(size: 24))
+                                .frame(width: 50, height: 50)
+                                .background(Color.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(LedgerTheme.ink.opacity(0.14), lineWidth: 1))
                         }.buttonStyle(.plain)
                         TextField("计划名称（如 买书 / AI）", text: $name)
                             .font(.system(size: 15.5, weight: .semibold))
-                            .padding(.horizontal, 14).frame(height: 48)
+                            .padding(.horizontal, 14).frame(height: 50)
                             .background(Color.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-
-                    if showIcons {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(Self.curatedIcons, id: \.self) { ic in
-                                    Button {
-                                        icon = ic
-                                        withAnimation { showIcons = false }
-                                    } label: {
-                                        Text(ic)
-                                            .font(.system(size: 20))
-                                            .frame(width: 40, height: 40)
-                                            .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .stroke(ic == icon ? LedgerTheme.ink : .clear, lineWidth: 1.2))
-                                    }.buttonStyle(.plain)
-                                }
-                            }
-                        }
                     }
 
                     // Row 2: Monthly Budget
@@ -1757,7 +1877,7 @@ struct PlanEditorSheet: View {
                         .padding(.horizontal, 15).frame(height: 50)
                         .background(Color.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-                    // Optional Collapsed Keywords
+                    // Optional Collapsed Keywords + Live Overlap Hint
                     Button { withAnimation { showKeywords.toggle() } } label: {
                         HStack {
                             Text(keywords.trimmingCharacters(in: .whitespaces).isEmpty ? "自动匹配关键词（选填）" : "自动匹配关键词 · 已配置")
@@ -1776,6 +1896,12 @@ struct PlanEditorSheet: View {
                             .font(.system(size: 13.5))
                             .padding(.horizontal, 14).frame(height: 44)
                             .background(Color.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        if !kwOverlaps.isEmpty {
+                            Text("重复词提示：\(kwOverlaps.prefix(3).joined(separator: "、"))，消费时优先匹配更长词，绝不重复记账")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color(red: 198/255, green: 122/255, blue: 24/255))
+                                .padding(.horizontal, 4)
+                        }
                     }
 
                     HStack(spacing: 10) {
@@ -1784,16 +1910,21 @@ struct PlanEditorSheet: View {
                             .frame(width: 78, height: 48)
                             .background(Color.white.opacity(0.9), in: Capsule())
                         Button {
-                            guard let b = Double(budgetText), b > 0, !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-                            let idx = Self.curatedIcons.firstIndex(of: icon) ?? (existing?.accentIndex ?? store.plans.count)
+                            guard let b = Double(budgetText), b > 0, !trimmedName.isEmpty else { return }
+                            if let dup = BudgetPlanMatcher.findDuplicateByName(in: store.plans, candidate: trimmedName, excludingId: existing?.id) {
+                                duplicateTarget = dup
+                                showDuplicateAlert = true
+                                return
+                            }
+                            let accentIdx = existing?.accentIndex ?? abs(icon.hashValue) % 6
                             store.savePlan(BudgetPlan(
                                 id: existing?.id ?? UUID().uuidString,
-                                name: name.trimmingCharacters(in: .whitespaces),
+                                name: trimmedName,
                                 icon: icon.isEmpty ? "📌" : icon,
                                 monthlyBudget: b,
                                 excludeDailyLimit: excludeDaily,
-                                keywords: keywords.trimmingCharacters(in: .whitespaces),
-                                accentIndex: idx
+                                keywords: keywords.trimmingCharacters(in: .whitespacesAndNewlines),
+                                accentIndex: accentIdx
                             ))
                             dismiss()
                         } label: {
@@ -1813,6 +1944,33 @@ struct PlanEditorSheet: View {
                     .padding(.top, 6)
                 }
                 .padding(20)
+            }
+        }
+        .sheet(isPresented: $showIconPicker) {
+            IconCatalogPickerSheet(selectedIcon: $icon)
+        }
+        .alert("发现同名计划", isPresented: $showDuplicateAlert, presenting: duplicateTarget) { target in
+            Button("返回改名", role: .cancel) {}
+            Button(existing == nil ? "合并更新" : "合并计划") {
+                guard let b = Double(budgetText), b > 0 else { return }
+                let mergedKw = BudgetPlanMatcher.mergeKeywords(target.keywords, keywords)
+                let accentIdx = abs(icon.hashValue) % 6
+                store.mergePlan(
+                    sourceId: existing?.id,
+                    intoTargetId: target.id,
+                    icon: icon,
+                    monthlyBudget: b,
+                    excludeDailyLimit: excludeDaily,
+                    mergedKeywords: mergedKw,
+                    accentIndex: accentIdx
+                )
+                dismiss()
+            }
+        } message: { target in
+            if let existing {
+                Text("「\(target.name)」已存在。合并后会将「\(existing.name)」的历史账单全部并入「\(target.name)」，月预算更新为 ¥\(budgetText)，并去重合并关键词，不丢记录也不重复计账。")
+            } else {
+                Text("「\(target.name)」已存在（当前月预算 ¥\(LedgerTheme.compactYuan(target.monthlyBudget))）。合并更新会将预算更新为 ¥\(budgetText) 并去重合并关键词，已有账单全部保留。")
             }
         }
         .onAppear {

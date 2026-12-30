@@ -1,13 +1,17 @@
-import { parsePaymentText, guessCategoryId } from './parser.js?v=0.28.58';
-import { PLAN_PRESETS, matchPlan, computeDayLimitStatus } from './plans.js?v=0.28.58';
-import { playSelection, playTypeSwitch, playCompletion } from './earcon.js?v=0.28.58';
-import { playSuccessIsland, mountSpendingCurve, drawProportionStrip } from './fx.js?v=0.28.58';
+import { parsePaymentText, guessCategoryId } from './parser.js?v=0.28.59';
+import {
+  PLAN_PRESETS, matchPlan, computeDayLimitStatus,
+  normalizePlanName, findDuplicatePlanByName, mergePlanKeywords, findOverlappingKeywords
+} from './plans.js?v=0.28.59';
+import { playSelection, playTypeSwitch, playCompletion } from './earcon.js?v=0.28.59';
+import { playSuccessIsland, mountSpendingCurve, drawProportionStrip } from './fx.js?v=0.28.59';
 
 const STORAGE_KEY = 'lightledger_ios_records_v1';
 const PLANS_KEY = 'lightledger_ios_plans_v1';
 const CATS_KEY = 'lightledger_ios_cats_v1';
 const LIMIT_KEY = 'lightledger_ios_daily_limit_v1';
 const BUDGET_KEY = 'lightledger_ios_monthly_budget_v1';
+const PLANS_EXPANDED_KEY = 'lightledger_ios_plans_expanded_v1';
 
 const DEFAULT_CATEGORIES = [
   { id: 'exp_food', name: '餐饮', icon: '☕', entryType: 'expense' },
@@ -35,16 +39,31 @@ const CATEGORY_PASTELS = [
   '#fef3e8', '#fdeff4', '#ebf5fd', '#f3effd',
   '#e8f7ef', '#fdefee', '#edf1fe', '#e8f7f8'
 ];
-const ICON_PICKER_POOL = [
-  '☕','🍜','🧋','🍔','🛍️','🛒','🚕','🚇','✈️','🎬','🎮','🏠','💡','💊','🏋️',
-  '📚','🤖','💻','🎁','🧧','🐾','✨','💼','💰','📈','↙','↩️','🎵','🧳','🌸'
+const ICON_CATALOG_GROUPS = [
+  { title: '学习成长', icons: ['📚','🎓','✏️','📖','📕','📓','📝','🖊️','🗂️','🔬','🔭','🏫','📘','📙','🗓️','✂️','🏛️','📜'] },
+  { title: '数码办公', icons: ['🤖','💻','📱','🖥️','🎧','📷','📸','🎥','🎙️','🔊','🔋','📡','☁️','🔐','📎','📌','📁','🧮','🖨️','⌨️','🖱️'] },
+  { title: '餐饮', icons: ['☕','🍜','🍚','🍔','🍕','🥐','🍺','🍰','🥬','🍱','🍛','🍲','🍣','🍤','🍞','🍳','🍗','🥩','🥟','🥡','🦞'] },
+  { title: '饮品果蔬', icons: ['🧋','🧃','🍹','🍸','🥂','🍧','🍨','🧁','🍫','🍬','🍿','🍓','🍒','🍑','🥭','🍇','🍉','🥑','🍅'] },
+  { title: '购物', icons: ['🛍️','🛒','👕','👟','💄','💍','👖','👗','🧥','👠','👜','🎒','🕶️','⌚','📺','👑','☂️','👛'] },
+  { title: '美妆个护', icons: ['💅','💇','💆','🧴','🧼','🪒','🪥','🪞','🫧','💈','🎀','🧺','👓'] },
+  { title: '交通', icons: ['🚕','🚇','🚌','🚄','✈️','🚲','⛽','🅿️','🚗','🛵','🚢','🚧','🏍️','🚚'] },
+  { title: '旅行度假', icons: ['🧳','🗺️','🧭','🏖️','🏝️','🏔️','🏕️','⛺','🗼','🏰','🎡','🎢','⛲','🌅','🛳️','🛂','🎟️','🛎️'] },
+  { title: '居家', icons: ['🏠','🏨','💡','💧','🔥','🛋️','🔧','🧹','🔑','🏡','🛏️','🚿','🖼️','📦','🛠️','🪴','🧸','⏰','❄️'] },
+  { title: '健康医疗', icons: ['💊','🏥','🩺','🦷','🍼','💉','🌡️','⚕️','🥗','🚑','🩹','🩻','🌿','🧠'] },
+  { title: '运动健身', icons: ['🏋️','🧘','💪','🏃','🏊','🚴','⚽','🏀','🏸','🎾','🏓','🎳','🥊','🎿','🏂','🏄','⛳','🧗','🏅'] },
+  { title: '休闲娱乐', icons: ['🎬','🎮','🎵','🏆','🎯','🎤','🎸','🎹','🎭','🎨','🎲','🕹️','🎰','🧩','🎆','🪄','🎼'] },
+  { title: '社交人情', icons: ['🎁','🧧','❤️','🎂','🎈','💌','🌹','💐','💒','🎉','🫶','🙏','🤝','🍻','💝','🫂'] },
+  { title: '萌宠生活', icons: ['🐾','🐶','🐱','🐟','🐰','🐢','🦴','👶','👪','🌸','✨','📬','📞','📶','🍀','🌈','⚡','🔔'] },
+  { title: '收入理财', icons: ['💰','💵','💳','🏦','📈','💼','↙','↩️','💎','🪙','🧾','🛡️','🚀','🌟','✍️','🔄','🥇'] }
 ];
+const PLAN_ACCENT_LIST = ['#426ce0', '#7a56d6', '#1894a8', '#d68424', '#ce5280', '#1c945e'];
 
 let categories = loadJson(CATS_KEY, DEFAULT_CATEGORIES);
 let records = loadJson(STORAGE_KEY, []);
 let plans = loadJson(PLANS_KEY, []);
 let dailyLimit = Number(localStorage.getItem(LIMIT_KEY) || '0') || 0;
 let monthlyBudget = Number(localStorage.getItem(BUDGET_KEY) || '0') || 0;
+let plansCardExpanded = localStorage.getItem(PLANS_EXPANDED_KEY) === '1';
 
 let currentTab = 'records'; // 'records' | 'stats' | 'calendar' | 'settings'
 let searchExpanded = false;
@@ -454,15 +473,65 @@ function openDailyLimitSheet() {
 }
 
 // ===== Minimalist Special Plans Manager / Detail / Editor Sheets =====
-const PLAN_CURATED_ICONS = ['📚', '🤖', '✈️', '🏋️', '💻', '☕', '🎮', '🛍️'];
-const PLAN_ICON_ACCENTS = {
-  '📚': '#426ce0', '🤖': '#7c5ed6', '✈️': '#189aa8', '🏋️': '#d97a2a',
-  '💻': '#426ce0', '☕': '#d97a2a', '🎮': '#7c5ed6', '🛍️': '#d6587a'
-};
+function accentForIcon(icon, fallbackIdx = 0) {
+  if (!icon) return PLAN_ACCENT_LIST[Math.abs(fallbackIdx) % PLAN_ACCENT_LIST.length];
+  let h = 0;
+  for (let i = 0; i < icon.length; i++) h = (h * 31 + icon.charCodeAt(i)) | 0;
+  return PLAN_ACCENT_LIST[Math.abs(h) % PLAN_ACCENT_LIST.length];
+}
+
+function openIconCatalogSheet(currentIcon, onPick, onCancel) {
+  const cleanCur = String(currentIcon || '').replace(/\uFE0F/g, '');
+  let activeGroup = ICON_CATALOG_GROUPS.findIndex((g) => g.icons.some((ic) => ic.replace(/\uFE0F/g, '') === cleanCur));
+  if (activeGroup < 0) activeGroup = 0;
+  const { box } = openSheet('', null);
+  const paint = () => {
+    const grp = ICON_CATALOG_GROUPS[activeGroup];
+    box.innerHTML = `
+      <div class="sheet-handle"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <strong style="font-size:18px;">选择图标</strong>
+        <button id="icCancel" style="border:none;background:transparent;color:var(--muted);font-size:13.5px;cursor:pointer;padding:4px 6px;">返回</button>
+      </div>
+      <div class="chip-scroll" id="icGroupTabs" style="margin-bottom:10px;">
+        ${ICON_CATALOG_GROUPS.map((g, idx) => `
+          <button class="chip-pill ic-grp-tab ${idx === activeGroup ? 'active-dark' : ''}" data-gi="${idx}" style="font-size:12px;padding:6px 11px;">${g.title}</button>
+        `).join('')}
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);font-weight:600;margin:0 2px 8px;">${grp.title} · ${grp.icons.length} 个图标</div>
+      <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;max-height:256px;overflow-y:auto;padding-bottom:6px;">
+        ${grp.icons.map((ic) => {
+          const sel = ic.replace(/\uFE0F/g, '') === cleanCur;
+          return `<button class="ic-cell" data-ic="${ic}" style="height:46px;border-radius:14px;border:${sel ? '1.5px solid var(--green)' : '1px solid rgba(255,255,255,.9)'};background:${sel ? 'var(--green-soft)' : 'rgba(247,248,250,.92)'};font-size:22px;display:grid;place-items:center;cursor:pointer;">${ic}</button>`;
+        }).join('')}
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);">
+        <input id="icCustomInput" class="field-input" style="flex:1;height:40px;font-size:14px;" placeholder="自定义任意表情或单字，如 🍣" />
+        <button id="icCustomApply" class="btn-obsidian" style="width:auto;height:40px;padding:0 16px;font-size:13px;">使用</button>
+      </div>
+    `;
+    box.querySelector('#icCancel').addEventListener('click', () => onCancel?.());
+    box.querySelectorAll('.ic-grp-tab').forEach((b) => b.addEventListener('click', () => {
+      activeGroup = Number(b.dataset.gi);
+      paint();
+    }));
+    box.querySelectorAll('.ic-cell').forEach((b) => b.addEventListener('click', () => {
+      playSelection(1);
+      onPick(b.dataset.ic);
+    }));
+    box.querySelector('#icCustomApply').addEventListener('click', () => {
+      const raw = box.querySelector('#icCustomInput').value.trim();
+      if (!raw) return;
+      const chosen = Array.from(raw).slice(0, 2).join('');
+      onPick(chosen);
+    });
+  };
+  paint();
+}
 
 function openPlansManagerSheet() {
-  const existingNames = new Set(plans.map((p) => p.name));
-  const presets = PLAN_PRESETS.filter((p) => !existingNames.has(p.name));
+  const existingNorm = new Set(plans.map((p) => normalizePlanName(p.name)));
+  const presets = PLAN_PRESETS.filter((p) => !existingNorm.has(normalizePlanName(p.name)));
   openSheet(`
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
       <h3 style="margin:0;font-size:19px;">专项计划</h3>
@@ -501,7 +570,7 @@ function openPlansManagerSheet() {
     box.querySelector('#btnNewPlan').addEventListener('click', () => openPlanEditorSheet(null));
     box.querySelectorAll('.add-pre').forEach((b) => b.addEventListener('click', () => {
       const tpl = PLAN_PRESETS.find((x) => x.id === b.dataset.id);
-      if (tpl) {
+      if (tpl && !findDuplicatePlanByName(plans, tpl.name, null)) {
         plans.push({ ...tpl, id: `plan_${Date.now()}_${Math.random().toString(36).slice(2, 5)}` });
         saveAll(); render(); openPlansManagerSheet();
       }
@@ -546,18 +615,19 @@ function openPlanDetailSheet(plan) {
   });
 }
 
-function openPlanEditorSheet(existing) {
-  let iconVal = existing ? existing.icon : '📚';
-  let nameVal = existing ? existing.name : '';
-  let budgetVal = existing ? String(existing.monthlyBudget) : '';
-  let excludeDaily = existing ? !!existing.excludeDailyLimit : true;
-  let kwVal = existing ? (existing.keywords || '') : '';
-  let showIcons = false;
-  let showAdv = false;
+function openPlanEditorSheet(existing, draft = null) {
+  let iconVal = draft?.icon ?? (existing ? existing.icon : '📚');
+  let nameVal = draft?.name ?? (existing ? existing.name : '');
+  let budgetVal = draft?.budget ?? (existing ? String(existing.monthlyBudget) : '');
+  let excludeDaily = draft?.excludeDaily ?? (existing ? !!existing.excludeDailyLimit : true);
+  let kwVal = draft?.keywords ?? (existing ? (existing.keywords || '') : '');
+  let showAdv = draft?.showAdv ?? false;
+  let dupConflict = null;
 
   const { box } = openSheet('', null);
   const paint = () => {
     const kwCount = kwVal.split(/[,，、;\s]+/).filter(Boolean).length;
+    const overlaps = showAdv ? findOverlappingKeywords(plans, kwVal, existing?.id || null) : [];
     box.innerHTML = `
       <div class="sheet-handle"></div>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
@@ -565,16 +635,11 @@ function openPlanEditorSheet(existing) {
         ${existing ? `<button id="peDel" style="border:none;background:transparent;color:var(--over-red);font-size:13.5px;font-weight:600;padding:4px 6px;cursor:pointer;">删除</button>` : ''}
       </div>
 
-      <!-- Row 1: Icon + Name -->
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:${showIcons ? 8 : 10}px;">
-        <button id="peIconBtn" style="width:48px;height:48px;border-radius:16px;border:1px solid rgba(255,255,255,.96);background:rgba(255,255,255,.92);font-size:23px;display:grid;place-items:center;cursor:pointer;flex-shrink:0;box-shadow:0 2px 10px rgba(14,42,30,.04);">${escapeHtml(iconVal)}</button>
-        <input id="peName" class="field-input" style="height:48px;font-size:15.5px;font-weight:600;" placeholder="计划名称（如 买书 / AI）" value="${escapeHtml(nameVal)}" />
+      <!-- Row 1: Full Categorized Icon Orb + Name -->
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+        <button id="peIconBtn" title="点击选择更多图标" style="width:50px;height:50px;border-radius:16px;border:1px solid rgba(26,36,31,.14);background:rgba(255,255,255,.94);font-size:24px;display:grid;place-items:center;cursor:pointer;flex-shrink:0;box-shadow:0 2px 10px rgba(14,42,30,.04);">${escapeHtml(iconVal)}</button>
+        <input id="peName" class="field-input" style="height:50px;font-size:15.5px;font-weight:600;" placeholder="计划名称（如 买书 / AI）" value="${escapeHtml(nameVal)}" />
       </div>
-      ${showIcons ? `
-        <div class="chip-scroll" style="margin-bottom:10px;">
-          ${PLAN_CURATED_ICONS.map((ic) => `<button class="chip-pill pe-ic" data-ic="${ic}" style="font-size:19px;padding:6px 10px;${ic === iconVal ? 'border-color:var(--ink);' : ''}">${ic}</button>`).join('')}
-        </div>
-      ` : ''}
 
       <!-- Row 2: Monthly Budget -->
       <div class="field-input" style="height:52px;display:flex;align-items:center;gap:8px;margin-bottom:10px;">
@@ -594,37 +659,90 @@ function openPlanEditorSheet(existing) {
         <span>自动匹配关键词${kwCount ? ` · 已设 ${kwCount} 个` : '（选填）'}</span>
         ${chevDownSvg('#94a09a', 13, showAdv)}
       </button>
-      ${showAdv ? `<input id="peKw" class="field-input" style="margin-top:6px;height:42px;font-size:13.5px;" placeholder="逗号分隔，如 当当,OpenAI,Claude" value="${escapeHtml(kwVal)}" />` : ''}
+      ${showAdv ? `
+        <input id="peKw" class="field-input" style="margin-top:6px;height:42px;font-size:13.5px;" placeholder="逗号分隔，如 当当,OpenAI,Claude" value="${escapeHtml(kwVal)}" />
+        ${overlaps.length ? `<div style="font-size:11px;color:#c67a18;margin:5px 4px 0;line-height:1.45;">重复词提示：${escapeHtml(overlaps.slice(0, 3).join('、'))}，消费时优先匹配更长词，绝不重复记账</div>` : ''}
+      ` : ''}
 
-      <div style="display:flex;gap:10px;margin-top:16px;">
-        <button id="peBack" class="chip-pill" style="height:48px;padding:0 20px;font-size:14px;">取消</button>
-        <button id="peSave" class="btn-obsidian" style="flex:1;height:48px;">保存</button>
-      </div>
+      ${dupConflict ? `
+        <div style="margin-top:12px;padding:12px 14px;border-radius:16px;background:rgba(255,245,232,.95);border:1px solid rgba(214,132,36,.32);">
+          <div style="font-size:13.5px;font-weight:700;color:var(--ink);">发现同名计划「${escapeHtml(dupConflict.name)}」</div>
+          <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-top:4px;">
+            ${existing
+              ? `合并后会将「${escapeHtml(existing.name)}」的历史账单归入「${escapeHtml(dupConflict.name)}」，月预算更新为 ¥${fmtCompact(Number(budgetVal))}，并去重合并关键词，不丢记录。`
+              : `原计划当前月预算 ¥${fmtCompact(dupConflict.monthlyBudget)}。合并更新会将预算更新为 ¥${fmtCompact(Number(budgetVal))} 并去重合并关键词，原有账单全部保留。`}
+          </div>
+          <div style="display:flex;gap:8px;margin-top:10px;">
+            <button id="peDupRename" class="chip-pill" style="flex:1;height:38px;font-size:13px;">返回改名</button>
+            <button id="peDupMerge" class="btn-obsidian" style="flex:1;height:38px;font-size:13px;">${existing ? '合并计划' : '合并更新'}</button>
+          </div>
+        </div>
+      ` : `
+        <div style="display:flex;gap:10px;margin-top:16px;">
+          <button id="peBack" class="chip-pill" style="height:48px;padding:0 20px;font-size:14px;">取消</button>
+          <button id="peSave" class="btn-obsidian" style="flex:1;height:48px;">保存</button>
+        </div>
+      `}
     `;
 
     const nameEl = box.querySelector('#peName');
     const budgetEl = box.querySelector('#peBudget');
     const kwEl = box.querySelector('#peKw');
-    nameEl.addEventListener('input', () => { nameVal = nameEl.value; });
+    nameEl.addEventListener('input', () => { nameVal = nameEl.value; if (dupConflict) { dupConflict = null; paint(); } });
     budgetEl.addEventListener('input', () => { budgetVal = budgetEl.value; });
     kwEl?.addEventListener('input', () => { kwVal = kwEl.value; });
 
-    box.querySelector('#peIconBtn').addEventListener('click', () => { showIcons = !showIcons; paint(); });
-    box.querySelectorAll('.pe-ic').forEach((b) => b.addEventListener('click', () => { iconVal = b.dataset.ic; showIcons = false; paint(); }));
+    box.querySelector('#peIconBtn').addEventListener('click', () => {
+      const snap = { icon: iconVal, name: nameVal, budget: budgetVal, excludeDaily, keywords: kwVal, showAdv };
+      openIconCatalogSheet(iconVal, (picked) => {
+        openPlanEditorSheet(existing, { ...snap, icon: picked });
+      }, () => {
+        openPlanEditorSheet(existing, snap);
+      });
+    });
     box.querySelector('#peToggleRow').addEventListener('click', () => { excludeDaily = !excludeDaily; paint(); });
     box.querySelector('#peAdvBtn').addEventListener('click', () => { showAdv = !showAdv; paint(); });
-    box.querySelector('#peBack').addEventListener('click', openPlansManagerSheet);
+    box.querySelector('#peBack')?.addEventListener('click', openPlansManagerSheet);
     box.querySelector('#peDel')?.addEventListener('click', () => {
       plans = plans.filter((x) => x.id !== existing.id);
       records.forEach((r) => { if (r.planId === existing.id) r.planId = null; });
       saveAll(); render(); openPlansManagerSheet();
     });
-    box.querySelector('#peSave').addEventListener('click', () => {
+    box.querySelector('#peDupRename')?.addEventListener('click', () => {
+      dupConflict = null;
+      paint();
+      box.querySelector('#peName')?.focus();
+    });
+    box.querySelector('#peDupMerge')?.addEventListener('click', () => {
+      const target = dupConflict;
+      const budget = Number(budgetVal);
+      if (!target || !Number.isFinite(budget) || budget <= 0) return;
+      const mergedKw = mergePlanKeywords(target.keywords, kwVal);
+      if (existing && existing.id !== target.id) {
+        records.forEach((r) => { if (r.planId === existing.id) r.planId = target.id; });
+        plans = plans.filter((x) => x.id !== existing.id);
+      }
+      Object.assign(target, {
+        icon: iconVal || target.icon || '📌',
+        monthlyBudget: budget,
+        excludeDailyLimit: excludeDaily,
+        keywords: mergedKw,
+        accent: accentForIcon(iconVal, plans.length)
+      });
+      saveAll(); render(); openPlansManagerSheet();
+    });
+    box.querySelector('#peSave')?.addEventListener('click', () => {
       const name = nameVal.trim();
       const budget = Number(budgetVal);
       if (!name || !Number.isFinite(budget) || budget <= 0) return alert('请填写计划名称与大于 0 的月预算');
+      const dup = findDuplicatePlanByName(plans, name, existing ? existing.id : null);
+      if (dup) {
+        dupConflict = dup;
+        paint();
+        return;
+      }
       const icon = iconVal || '📌';
-      const accent = PLAN_ICON_ACCENTS[icon] || '#426ce0';
+      const accent = accentForIcon(icon, plans.length);
       if (existing) {
         Object.assign(existing, { name, icon, monthlyBudget: budget, excludeDailyLimit: excludeDaily, keywords: kwVal.trim(), accent });
       } else {
@@ -1072,32 +1190,37 @@ function renderRecordsTab(main) {
       </div>`;
   }
 
-  // Special plans frosted card beneath hero
+  // Collapsible special plans frosted card beneath hero (defaults collapsed so today's records stay prominent)
   let plansCardHtml = '';
   if (plans.length && !searchExpanded) {
     const totB = plans.reduce((s, p) => s + p.monthlyBudget, 0);
     const totS = plans.reduce((s, p) => s + monthPlanSpent(p.id), 0);
+    const anyOver = plans.some((p) => monthPlanSpent(p.id) > p.monthlyBudget + 0.005);
     plansCardHtml = `
-      <div class="glass-card" style="padding:14px 16px 12px;margin-top:12px;">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
-          <strong style="font-size:14.5px;">本月专项计划</strong>
-          <span class="tnum" style="flex:1;font-size:11.5px;color:var(--muted);">已用 ¥${fmtCompact(totS)} / ¥${fmtCompact(totB)}</span>
-          <button id="btnManagePlansInline" style="border:none;border-radius:99px;padding:4px 10px;font-size:12px;font-weight:600;background:var(--green-soft);color:var(--green);cursor:pointer;">管理</button>
+      <div class="glass-card" style="padding:12px 14px 12px 16px;margin-top:12px;border-radius:22px;">
+        <div id="plansToggleHeader" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <strong style="font-size:14px;flex-shrink:0;">本月专项计划</strong>
+          <span style="font-size:10.5px;font-weight:${anyOver ? 700 : 500};padding:2px 6px;border-radius:99px;background:${anyOver ? 'var(--over-soft)' : 'var(--surface-subtle)'};color:${anyOver ? 'var(--over-red)' : 'var(--muted)'};flex-shrink:0;">${anyOver ? `${plans.length}项 · 超预算` : `${plans.length}项`}</span>
+          <span class="tnum" style="flex:1;min-width:0;font-size:11.5px;font-weight:${anyOver ? 700 : 500};color:${anyOver ? 'var(--over-red)' : 'var(--muted)'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">¥${fmtCompact(totS)} / ¥${fmtCompact(totB)}</span>
+          <button id="btnManagePlansInline" style="border:none;border-radius:99px;padding:3.5px 9px;font-size:11.5px;font-weight:600;background:var(--green-soft);color:var(--green);cursor:pointer;flex-shrink:0;">管理</button>
+          <span style="display:grid;place-items:center;flex-shrink:0;">${chevDownSvg('#6a7b72', 14, plansCardExpanded)}</span>
         </div>
-        ${plans.map((p, idx) => {
-          const spent = monthPlanSpent(p.id);
-          const over = spent > p.monthlyBudget + 0.005;
-          const pct = Math.min(100, Math.round((spent / Math.max(1, p.monthlyBudget)) * 100));
-          return `<div data-plan-detail="${p.id}" style="padding:9px 10px;border-radius:16px;background:${over ? 'rgba(254,234,232,.55)' : 'var(--surface-subtle)'};margin-bottom:${idx < plans.length - 1 ? 8 : 0}px;cursor:pointer;">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-size:16px;background:${over ? 'var(--over-soft)' : p.accent + '1c'};">${p.icon}</span>
-              <span style="font-size:13.5px;font-weight:600;">${escapeHtml(p.name)}</span>
-              ${p.excludeDailyLimit ? `<span class="tag-plan" style="background:${over ? 'var(--over-soft)' : p.accent + '1a'};color:${over ? 'var(--over-red)' : p.accent};">免计日限</span>` : ''}
-              <span class="tnum" style="margin-left:auto;font-size:11.5px;color:${over ? 'var(--over-red)' : 'var(--muted)'};font-weight:${over ? 700 : 500};">¥${fmtCompact(spent)} / ¥${fmtCompact(p.monthlyBudget)} · ${over ? '超 ¥' + fmtCompact(spent - p.monthlyBudget) : '剩 ¥' + fmtCompact(Math.max(0, p.monthlyBudget - spent))}</span>
-            </div>
-            <div class="bar-track" style="margin-top:7px;"><div class="bar-fill" style="width:${pct}%;background:${over ? 'var(--over-red)' : p.accent};"></div></div>
-          </div>`;
-        }).join('')}
+        ${plansCardExpanded ? `<div style="margin-top:10px;">
+          ${plans.map((p, idx) => {
+            const spent = monthPlanSpent(p.id);
+            const over = spent > p.monthlyBudget + 0.005;
+            const pct = Math.min(100, Math.round((spent / Math.max(1, p.monthlyBudget)) * 100));
+            return `<div data-plan-detail="${p.id}" style="padding:9px 10px;border-radius:16px;background:${over ? 'rgba(254,234,232,.55)' : 'var(--surface-subtle)'};margin-bottom:${idx < plans.length - 1 ? 8 : 0}px;cursor:pointer;">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-size:16px;background:${over ? 'var(--over-soft)' : p.accent + '1c'};">${p.icon}</span>
+                <span style="font-size:13.5px;font-weight:600;">${escapeHtml(p.name)}</span>
+                ${p.excludeDailyLimit ? `<span class="tag-plan" style="background:${over ? 'var(--over-soft)' : p.accent + '1a'};color:${over ? 'var(--over-red)' : p.accent};">免计日限</span>` : ''}
+                <span class="tnum" style="margin-left:auto;font-size:11.5px;color:${over ? 'var(--over-red)' : 'var(--muted)'};font-weight:${over ? 700 : 500};">¥${fmtCompact(spent)} / ¥${fmtCompact(p.monthlyBudget)} · ${over ? '超 ¥' + fmtCompact(spent - p.monthlyBudget) : '剩 ¥' + fmtCompact(Math.max(0, p.monthlyBudget - spent))}</span>
+              </div>
+              <div class="bar-track" style="margin-top:7px;"><div class="bar-fill" style="width:${pct}%;background:${over ? 'var(--over-red)' : p.accent};"></div></div>
+            </div>`;
+          }).join('')}
+        </div>` : ''}
       </div>`;
   }
 
@@ -1198,7 +1321,15 @@ function renderRecordsTab(main) {
     main.querySelector('#heroTodayTile').addEventListener('click', openDailyLimitSheet);
     main.querySelector('#btnBudgetStrip').addEventListener('click', openMonthlyBudgetSheet);
     main.querySelector('#btnDailyStrip')?.addEventListener('click', openDailyLimitSheet);
-    main.querySelector('#btnManagePlansInline')?.addEventListener('click', openPlansManagerSheet);
+    main.querySelector('#plansToggleHeader')?.addEventListener('click', () => {
+      plansCardExpanded = !plansCardExpanded;
+      localStorage.setItem(PLANS_EXPANDED_KEY, plansCardExpanded ? '1' : '0');
+      render();
+    });
+    main.querySelector('#btnManagePlansInline')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openPlansManagerSheet();
+    });
     main.querySelectorAll('[data-plan-detail]').forEach((el) => {
       el.addEventListener('click', () => {
         const p = plans.find((x) => x.id === el.dataset.planDetail);
@@ -1710,7 +1841,7 @@ function renderSettingsTab(main) {
   main.querySelector('#setPlans').addEventListener('click', openPlansManagerSheet);
   main.querySelector('#setDailyLimit').addEventListener('click', openDailyLimitSheet);
   main.querySelector('#setMonthlyBudget').addEventListener('click', openMonthlyBudgetSheet);
-  main.querySelector('#setCats').addEventListener('click', openCategoryManagerSheet);
+  main.querySelector('#setCats').addEventListener('click', () => openCategoryManagerSheet());
   main.querySelectorAll('.demo-sample').forEach((b) => b.addEventListener('click', () => {
     main.querySelector('#demoText').value = b.dataset.t;
   }));
@@ -1728,8 +1859,10 @@ function renderSettingsTab(main) {
   main.querySelector('#setExportCsv').addEventListener('click', exportCsv);
 }
 
-function openCategoryManagerSheet() {
-  let type = 'expense';
+function openCategoryManagerSheet(draft = null) {
+  let type = draft?.type || 'expense';
+  let newIcon = draft?.icon || '✨';
+  let newName = draft?.name || '';
   const { box } = openSheet('', null);
   const paint = () => {
     const list = categories.filter((c) => c.entryType === type);
@@ -1743,12 +1876,9 @@ function openCategoryManagerSheet() {
         </div>
       </div>
       <div style="display:flex;gap:8px;margin-bottom:12px;">
-        <input id="newCatIco" class="field-input" style="width:58px;text-align:center;font-size:20px;padding:0;" value="✨" />
-        <input id="newCatName" class="field-input" style="flex:1;" placeholder="新分类名称（如 咖啡 / 宠物）" />
+        <button id="newCatIcoBtn" title="选择图标" style="width:50px;height:46px;border-radius:14px;border:1px solid rgba(26,36,31,.14);background:#fff;font-size:22px;display:grid;place-items:center;cursor:pointer;flex-shrink:0;">${escapeHtml(newIcon)}</button>
+        <input id="newCatName" class="field-input" style="flex:1;" placeholder="新分类名称（如 咖啡 / 宠物）" value="${escapeHtml(newName)}" />
         <button id="btnAddCat" class="btn-obsidian" style="width:auto;height:46px;padding:0 16px;font-size:13.5px;">添加</button>
-      </div>
-      <div class="chip-scroll" style="margin-bottom:12px;">
-        ${ICON_PICKER_POOL.map((ic) => `<button class="chip-pill pick-ic" data-ic="${ic}" style="font-size:16px;padding:5px 9px;">${ic}</button>`).join('')}
       </div>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
         ${list.map((c) => `<div class="glass-card" style="padding:10px;border-radius:16px;display:flex;align-items:center;gap:6px;">
@@ -1758,13 +1888,19 @@ function openCategoryManagerSheet() {
         </div>`).join('')}
       </div>
     `;
+    const nameEl = box.querySelector('#newCatName');
+    nameEl.addEventListener('input', () => { newName = nameEl.value; });
     box.querySelectorAll('[data-ct]').forEach((b) => b.addEventListener('click', () => { type = b.dataset.ct; paint(); }));
-    box.querySelectorAll('.pick-ic').forEach((b) => b.addEventListener('click', () => { box.querySelector('#newCatIco').value = b.dataset.ic; }));
+    box.querySelector('#newCatIcoBtn').addEventListener('click', () => {
+      const snap = { type, icon: newIcon, name: newName };
+      openIconCatalogSheet(newIcon, (picked) => openCategoryManagerSheet({ ...snap, icon: picked }), () => openCategoryManagerSheet(snap));
+    });
     box.querySelector('#btnAddCat').addEventListener('click', () => {
-      const name = box.querySelector('#newCatName').value.trim();
-      const icon = box.querySelector('#newCatIco').value.trim() || '✨';
+      const name = newName.trim();
+      const icon = newIcon || '✨';
       if (!name) return;
       categories.push({ id: `${type}_${Date.now()}`, name, icon, entryType: type });
+      newName = '';
       saveAll(); render(); paint();
     });
     box.querySelectorAll('[data-del-c]').forEach((b) => b.addEventListener('click', () => {
